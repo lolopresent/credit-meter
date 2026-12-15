@@ -49,3 +49,4 @@
 #cpm-settings label { display: block; margin-top: 6px; }
 #cpm-settings .cpm-row { display: flex; gap: 6px; margin: 8px 0 4px; }
 .cpm-raw { max-height: 40vh; overflow: auto; font-size: .75em; text-align: left; white-space: pre-wrap; }
+#cpm-settings .menu_button { width: auto; white-space: nowrap; padding: 4px 14px; }
