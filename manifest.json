@@ -1,0 +1,11 @@
+{
+    "display_name": "🪙 크레딧 미터",
+    "loading_order": 110,
+    "requires": [],
+    "optional": [],
+    "js": "index.js",
+    "css": "style.css",
+    "author": "lolopresent",
+    "version": "1.0.0",
+    "homePage": "https://github.com/lolopresent/credit-meter"
+}
