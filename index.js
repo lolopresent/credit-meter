@@ -77,16 +77,24 @@
         fill.style.width = pct + '%';
         if (pct <= 10) bar.classList.add('cpm-low');
         else if (pct <= 25) bar.classList.add('cpm-warn');
-        text.textContent = `${pct.toFixed(1)}%`;
+        const dd = dday(u.reset);
+        text.textContent = `${pct.toFixed(1)}%${dd ? ' · ' + dd : ''}`;
+    }
+
+    function dday(reset) {
+        const d = reset ? new Date(reset) : null;
+        if (!d || isNaN(d)) return '';
+        const day = (x) => new Date(x.getFullYear(), x.getMonth(), x.getDate());
+        const n = Math.round((day(d) - day(new Date())) / 86400000);
+        return n > 0 ? `D-${n}` : 'D-DAY';
     }
 
     function resetKo(reset) {
         const d = reset ? new Date(reset) : null;
         if (!d || isNaN(d)) return '?';
-        const days = Math.ceil((d - Date.now()) / 86400000);
         const h = d.getHours();
         const hh = h === 0 ? '자정' : h < 12 ? `오전 ${h}시` : h === 12 ? '낮 12시' : `오후 ${h - 12}시`;
-        return `${d.getMonth() + 1}월 ${d.getDate()}일 ${hh} (${days > 0 ? days + '일 남음' : '곧'})`;
+        return `${d.getMonth() + 1}월 ${d.getDate()}일 ${hh} (${dday(reset)})`;
     }
 
     function showDetail() {
