@@ -34,6 +34,7 @@
         bar.id = 'cpm-bar';
         bar.title = '눌러서 자세히 보기';
         bar.innerHTML = `
+            <span class="cpm-dday" hidden></span>
             <span class="cpm-ico">🪙</span>
             <span class="cpm-track"><span class="cpm-fill"></span></span>
             <span class="cpm-text">크레딧 확인 중…</span>`;
@@ -78,7 +79,11 @@
         if (pct <= 10) bar.classList.add('cpm-low');
         else if (pct <= 25) bar.classList.add('cpm-warn');
         const dd = dday(u.reset);
-        text.textContent = `${pct.toFixed(1)}%${dd ? ' · ' + dd : ''}`;
+        const badge = bar.querySelector('.cpm-dday');
+        badge.textContent = dd;
+        badge.hidden = !dd;
+        badge.classList.toggle('cpm-dday-soon', /^D-(DAY|[1-3])$/.test(dd));
+        text.textContent = `${pct.toFixed(1)}%`;
     }
 
     function dday(reset) {
