@@ -1,5 +1,6 @@
 #cpm-bar {
     display: flex;
+    width: fit-content;
     align-items: center;
     gap: 6px;
     margin: 2px 6px;

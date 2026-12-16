@@ -24,15 +24,6 @@
 
     const fmt = (n) => (n == null ? '?' : Math.round(n).toLocaleString('ko-KR'));
 
-    function resetText(reset) {
-        if (!reset) return '';
-        const d = new Date(reset);
-        if (isNaN(d)) return '';
-        const days = Math.ceil((d - Date.now()) / 86400000);
-        const md = `${d.getMonth() + 1}/${d.getDate()}`;
-        return days <= 0 ? '곧 충전' : `${md} 충전(${days}일)`;
-    }
-
     // ---------- 막대 ----------
     function ensureBar() {
         let bar = document.getElementById('cpm-bar');
@@ -41,17 +32,13 @@
         if (!sendForm?.parentElement) return null;
         bar = document.createElement('div');
         bar.id = 'cpm-bar';
-        bar.title = '눌러서 새로고침 · 길게 누르면 자세히';
+        bar.title = '눌러서 자세히 보기';
         bar.innerHTML = `
             <span class="cpm-ico">🪙</span>
             <span class="cpm-track"><span class="cpm-fill"></span></span>
             <span class="cpm-text">크레딧 확인 중…</span>`;
         sendForm.parentElement.insertBefore(bar, sendForm);
-        bar.addEventListener('click', () => refresh(true));
-        let press;
-        bar.addEventListener('pointerdown', () => { press = setTimeout(showDetail, 600); });
-        ['pointerup', 'pointerleave', 'pointercancel'].forEach((e) => bar.addEventListener(e, () => clearTimeout(press)));
-        bar.addEventListener('contextmenu', (e) => { e.preventDefault(); showDetail(); });
+        bar.addEventListener('click', async () => { await refresh(true); showDetail(); });
         return bar;
     }
 
@@ -81,7 +68,7 @@
         const u = state.last;
         if (!u) return;
         if (!u.ok || u.percent == null) {
-            text.textContent = '남은 양을 못 읽었어요 (길게 눌러 자세히)';
+            text.textContent = '못 읽었어요 (눌러서 자세히)';
             fill.style.width = '0%';
             bar.classList.add('cpm-err');
             return;
@@ -90,34 +77,49 @@
         fill.style.width = pct + '%';
         if (pct <= 10) bar.classList.add('cpm-low');
         else if (pct <= 25) bar.classList.add('cpm-warn');
-        const amount = u.entitlement ? ` · ${fmt(u.remaining)}/${fmt(u.entitlement)}` : '';
-        const over = u.overage ? ` · 초과 ${fmt(u.overage)}` : '';
-        const rs = resetText(u.reset);
-        text.textContent = `${pct.toFixed(pct < 10 ? 1 : 0)}% 남음${amount}${over}${rs ? ' · ' + rs : ''}`;
+        text.textContent = `${pct.toFixed(1)}%`;
+    }
+
+    function resetKo(reset) {
+        const d = reset ? new Date(reset) : null;
+        if (!d || isNaN(d)) return '?';
+        const days = Math.ceil((d - Date.now()) / 86400000);
+        const h = d.getHours();
+        const hh = h === 0 ? '자정' : h < 12 ? `오전 ${h}시` : h === 12 ? '낮 12시' : `오후 ${h - 12}시`;
+        return `${d.getMonth() + 1}월 ${d.getDate()}일 ${hh} (${days > 0 ? days + '일 남음' : '곧'})`;
     }
 
     function showDetail() {
         const u = state.last;
-        const when = state.at ? new Date(state.at).toLocaleTimeString('ko-KR') : '-';
-        const lines = [
-            `<b>🪙 크레딧 미터</b>`,
-            `마지막 확인: ${when}`,
-            u ? `플랜: ${u.plan ?? '?'} · 항목: ${u.key ?? '?'}` : '',
-            u?.reset ? `충전일: ${u.reset}` : '',
-            u?.overagePermitted ? '⚠️ 초과 사용(추가 과금) 허용됨' : '',
-            state.error ? `오류: ${state.error}` : '',
-            u ? `<details><summary>원본 데이터</summary><pre class="cpm-raw">${escapeHtml(JSON.stringify(u.raw?.quota_snapshots ?? u.raw ?? {}, null, 1))}</pre></details>` : '',
-        ].filter(Boolean);
+        const when = state.at ? new Date(state.at).toLocaleTimeString('ko-KR', { hour: 'numeric', minute: '2-digit' }) : '-';
+        const lines = ['<b>🪙 크레딧 미터</b>'];
+        if (u?.ok && u.percent != null) {
+            lines.push(
+                `남은 양: <b>${Number(u.percent).toFixed(1)}%</b>`,
+                u.entitlement ? `${fmt(u.remaining)} / ${fmt(u.entitlement)} 크레딧` : '',
+                u.entitlement && u.remaining != null ? `이번 달 쓴 양: ${fmt(u.entitlement - u.remaining)} 크레딧` : '',
+                `다시 가득 차는 날: ${resetKo(u.reset)}`,
+                u.overagePermitted ? '⚠️ 다 쓰면 추가 요금이 나갈 수 있어요' : '다 쓰면 멈춰요 (추가 요금 없음)',
+                u.overage ? `초과 사용: ${fmt(u.overage)}` : '',
+            );
+        } else if (state.error) {
+            lines.push(`오류: ${escapeHtml(state.error)}`);
+        } else {
+            lines.push('아직 숫자를 못 받았어요');
+        }
+        lines.push(`<small>마지막 확인 ${when}</small>`);
+        const html = lines.filter(Boolean).join('<br>');
         const popup = ctx().callGenericPopup;
-        if (popup) popup(lines.join('<br>'), 1 /* TEXT */);
-        else alert(lines.join('\n').replace(/<[^>]+>/g, ''));
+        if (popup) popup(html, 1 /* TEXT */);
+        else alert(html.replace(/<br>/g, '\n').replace(/<[^>]+>/g, ''));
     }
     const escapeHtml = (t) => t.replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
 
     // ---------- 가져오기 ----------
     async function refresh(manual = false) {
         const s = settings();
-        if (!s.enabled || !s.key || !s.relay || state.loading) { render(); return; }
+        if (!s.enabled || !s.key || !s.relay) { render(); return; }
+        if (state.loading) return;
         if (!manual && Date.now() - state.at < 20000) return;
         state.loading = true; render();
         try {
