@@ -1,14 +1,30 @@
+/* 🪙 크레딧 미터 — 흰색 글래스모피즘 */
+#cpm-bar, #cpm-settings {
+    --cpm-ink: #3a3d44;
+    --cpm-sub: rgba(58, 61, 68, .6);
+    --cpm-glass: rgba(255, 255, 255, .55);
+    --cpm-glass-strong: rgba(255, 255, 255, .75);
+    --cpm-edge: rgba(255, 255, 255, .85);
+    --cpm-line: rgba(120, 125, 140, .18);
+    --cpm-shadow: 0 6px 24px rgba(40, 45, 60, .08), inset 0 1px 0 rgba(255, 255, 255, .9);
+    --cpm-fillc: linear-gradient(90deg, #d9dde6, #9aa1b0);
+    --cpm-dark: #2f323a;
+}
+
+/* ---------- 입력창 위 막대 ---------- */
 #cpm-bar {
     display: flex;
     align-items: center;
     gap: 8px;
     margin: 4px 6px;
     padding: 5px 7px 5px 12px;
-    border-radius: 14px;
-    background: linear-gradient(135deg, #fff8f8, #fbeef0);
-    border: 1px solid #efd9dd;
-    box-shadow: 0 2px 8px rgba(160, 100, 115, .08);
-    color: #8a5566;
+    border-radius: 16px;
+    background: var(--cpm-glass);
+    border: 1px solid var(--cpm-edge);
+    box-shadow: var(--cpm-shadow);
+    -webkit-backdrop-filter: blur(14px) saturate(1.4);
+    backdrop-filter: blur(14px) saturate(1.4);
+    color: var(--cpm-ink);
     cursor: pointer;
     user-select: none;
     -webkit-user-select: none;
@@ -19,7 +35,8 @@
     flex: 1 1 auto;
     height: 7px;
     border-radius: 9px;
-    background: #f1e1e4;
+    background: rgba(120, 125, 140, .14);
+    box-shadow: inset 0 1px 2px rgba(40, 45, 60, .08);
     overflow: hidden;
 }
 #cpm-bar .cpm-fill {
@@ -27,7 +44,7 @@
     height: 100%;
     width: 0%;
     border-radius: 9px;
-    background: linear-gradient(90deg, #e7a0b0, #c97b94);
+    background: var(--cpm-fillc);
     transition: width .6s ease;
 }
 #cpm-bar .cpm-text {
@@ -37,7 +54,7 @@
     white-space: nowrap;
     font-variant-numeric: tabular-nums;
 }
-#cpm-bar .cpm-text small { font-size: .75em; opacity: .7; margin-left: 1px; }
+#cpm-bar .cpm-text small { font-size: .75em; opacity: .6; margin-left: 1px; }
 #cpm-bar .cpm-dday {
     flex: none;
     padding: 1px 8px;
@@ -45,88 +62,91 @@
     font-weight: 700;
     line-height: 1.6;
     border-radius: 9px;
-    color: #fff;
-    background: #c97b94;
+    color: var(--cpm-ink);
+    background: var(--cpm-glass-strong);
+    border: 1px solid var(--cpm-line);
 }
 #cpm-bar .cpm-dday[hidden] { display: none; }
-#cpm-bar .cpm-dday.cpm-dday-soon { background: linear-gradient(135deg, #e7708f, #c2456a); }
-#cpm-bar.cpm-warn .cpm-fill { background: linear-gradient(90deg, #f0b38a, #d98a5f); }
-#cpm-bar.cpm-low .cpm-fill { background: linear-gradient(90deg, #ec7f8f, #c2456a); }
-#cpm-bar.cpm-low .cpm-text { color: #c2456a; }
+#cpm-bar .cpm-dday.cpm-dday-soon { color: #fff; background: var(--cpm-dark); border-color: var(--cpm-dark); }
+#cpm-bar.cpm-warn .cpm-fill { background: linear-gradient(90deg, #f3dcc4, #d9a877); }
+#cpm-bar.cpm-low .cpm-fill { background: linear-gradient(90deg, #f2c9c9, #d97a7a); }
+#cpm-bar.cpm-low .cpm-text { color: #c25555; }
 #cpm-bar.cpm-err .cpm-track { display: none; }
 #cpm-bar.cpm-err .cpm-text { flex: 1 1 auto; font-weight: 500; opacity: .75; overflow: hidden; text-overflow: ellipsis; }
 #cpm-bar.cpm-loading .cpm-fill { opacity: .6; }
 
 /* ---------- 설정 패널 ---------- */
-#cpm-settings { --cpm-rose: #c97b94; --cpm-rose2: #e7a0b0; --cpm-ink: #8a5566; --cpm-line: #efd9dd; }
 #cpm-settings .inline-drawer-content { padding-top: 6px; }
 #cpm-settings .cpm-card {
     margin: 8px 0;
     padding: 10px 12px;
-    border-radius: 14px;
-    border: 1px solid var(--cpm-line);
-    background: linear-gradient(135deg, rgba(255,248,248,.9), rgba(251,238,240,.9));
+    border-radius: 16px;
+    border: 1px solid var(--cpm-edge);
+    background: var(--cpm-glass);
+    box-shadow: var(--cpm-shadow);
+    -webkit-backdrop-filter: blur(14px) saturate(1.4);
+    backdrop-filter: blur(14px) saturate(1.4);
     color: var(--cpm-ink);
-    box-shadow: 0 2px 8px rgba(160,100,115,.06);
 }
 #cpm-settings .cpm-title { font-weight: 700; font-size: .95em; margin-bottom: 6px; }
-#cpm-settings .cpm-hint { font-size: .78em; opacity: .75; line-height: 1.45; margin-top: 6px; }
-#cpm-settings .cpm-hint b { color: var(--cpm-rose); }
+#cpm-settings .cpm-hint { font-size: .78em; color: var(--cpm-sub); line-height: 1.45; margin-top: 6px; }
+#cpm-settings .cpm-hint b { color: var(--cpm-ink); }
 
 /* 상태 카드 */
-#cpm-settings .cpm-status { background: linear-gradient(135deg, #fbe9ee, #f6dbe3); }
+#cpm-settings .cpm-status { background: var(--cpm-glass-strong); }
 #cpm-settings .cpm-st-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-#cpm-settings .cpm-st-num { font-size: 1.6em; font-weight: 800; line-height: 1.1; font-variant-numeric: tabular-nums; color: #a8566f; }
-#cpm-settings .cpm-st-num small { font-size: .5em; font-weight: 600; margin-left: 3px; opacity: .8; }
-#cpm-settings .cpm-st-sub { font-size: .78em; opacity: .75; margin-top: 2px; font-variant-numeric: tabular-nums; }
-#cpm-settings .cpm-st-track { margin-top: 8px; height: 8px; border-radius: 9px; background: rgba(255,255,255,.7); overflow: hidden; }
-#cpm-settings .cpm-st-fill { display: block; height: 100%; width: 0; border-radius: 9px; background: linear-gradient(90deg, var(--cpm-rose2), var(--cpm-rose)); transition: width .6s ease; }
+#cpm-settings .cpm-st-num { font-size: 1.6em; font-weight: 800; line-height: 1.1; font-variant-numeric: tabular-nums; }
+#cpm-settings .cpm-st-num small { font-size: .5em; font-weight: 600; margin-left: 3px; color: var(--cpm-sub); }
+#cpm-settings .cpm-st-sub { font-size: .78em; color: var(--cpm-sub); margin-top: 2px; font-variant-numeric: tabular-nums; }
+#cpm-settings .cpm-st-track { margin-top: 8px; height: 8px; border-radius: 9px; background: rgba(120, 125, 140, .14); box-shadow: inset 0 1px 2px rgba(40, 45, 60, .08); overflow: hidden; }
+#cpm-settings .cpm-st-fill { display: block; height: 100%; width: 0; border-radius: 9px; background: var(--cpm-fillc); transition: width .6s ease; }
 #cpm-settings .cpm-pill {
     flex: none; width: 34px; height: 34px; border-radius: 50%;
     display: grid; place-items: center; cursor: pointer; font-size: 1.1em; font-weight: 700;
-    color: #fff; background: linear-gradient(135deg, var(--cpm-rose2), var(--cpm-rose));
-    box-shadow: 0 2px 6px rgba(201,123,148,.35);
+    color: var(--cpm-ink); background: var(--cpm-glass-strong);
+    border: 1px solid var(--cpm-edge); box-shadow: var(--cpm-shadow);
 }
 #cpm-settings .cpm-pill:active { transform: scale(.94); }
 
 /* 줄: 글씨 왼쪽, 스위치/입력 오른쪽 */
 #cpm-settings .cpm-line { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 0; padding: 4px 0; cursor: pointer; font-size: .92em; }
-#cpm-settings .cpm-line + .cpm-line { border-top: 1px dashed var(--cpm-line); padding-top: 8px; margin-top: 4px; }
-#cpm-settings .cpm-inline { display: flex; align-items: center; gap: 6px; font-size: .9em; }
-#cpm-settings .cpm-inline input {
-    width: 54px; padding: 4px 6px; text-align: center; border-radius: 9px;
-    border: 1px solid var(--cpm-line); background: #fff; color: var(--cpm-ink); font: inherit;
+#cpm-settings .cpm-line + .cpm-line { border-top: 1px solid var(--cpm-line); padding-top: 8px; margin-top: 4px; }
+#cpm-settings .cpm-inline { display: flex; align-items: center; gap: 6px; font-size: .9em; color: var(--cpm-sub); }
+#cpm-settings .cpm-inline input,
+#cpm-settings .cpm-field input {
+    padding: 5px 8px; border-radius: 10px;
+    border: 1px solid var(--cpm-line); background: var(--cpm-glass-strong);
+    color: var(--cpm-ink); font: inherit; box-shadow: inset 0 1px 2px rgba(40, 45, 60, .06);
 }
+#cpm-settings .cpm-inline input { width: 54px; text-align: center; }
+#cpm-settings .cpm-field input { width: 100%; box-sizing: border-box; padding: 7px 10px; font-size: .95em; }
+#cpm-settings .cpm-inline input:focus,
+#cpm-settings .cpm-field input:focus { outline: 2px solid rgba(120, 125, 140, .25); border-color: rgba(120, 125, 140, .4); }
 
 /* 스위치 */
 #cpm-settings input.cpm-switch {
     -webkit-appearance: none; appearance: none; flex: none;
-    width: 40px; height: 22px; margin: 0; border-radius: 22px; position: relative; cursor: pointer;
-    background: #ead7dc; border: 0; transition: background .2s;
+    width: 42px; height: 24px; margin: 0; border-radius: 24px; position: relative; cursor: pointer;
+    background: rgba(120, 125, 140, .2); border: 1px solid var(--cpm-line); transition: background .2s;
 }
 #cpm-settings input.cpm-switch::after {
-    content: ''; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%;
-    background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.2); transition: transform .2s;
+    content: ''; position: absolute; top: 2px; left: 2px; width: 18px; height: 18px; border-radius: 50%;
+    background: #fff; box-shadow: 0 1px 4px rgba(40, 45, 60, .25); transition: transform .2s;
 }
-#cpm-settings input.cpm-switch:checked { background: linear-gradient(90deg, var(--cpm-rose2), var(--cpm-rose)); }
+#cpm-settings input.cpm-switch:checked { background: var(--cpm-dark); border-color: var(--cpm-dark); }
 #cpm-settings input.cpm-switch:checked::after { transform: translateX(18px); }
 
 /* 추론 강도 */
-#cpm-settings .cpm-seg { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; padding: 3px; border-radius: 12px; background: rgba(255,255,255,.7); }
-#cpm-settings .cpm-seg-btn { padding: 7px 0; text-align: center; cursor: pointer; font-size: .82em; border-radius: 9px; color: var(--cpm-ink); white-space: nowrap; transition: background .2s, color .2s; }
-#cpm-settings .cpm-seg-btn.active { color: #fff; font-weight: 700; background: linear-gradient(135deg, var(--cpm-rose2), var(--cpm-rose)); box-shadow: 0 2px 6px rgba(201,123,148,.35); }
+#cpm-settings .cpm-seg { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; padding: 3px; border-radius: 12px; background: rgba(120, 125, 140, .1); box-shadow: inset 0 1px 2px rgba(40, 45, 60, .06); }
+#cpm-settings .cpm-seg-btn { padding: 7px 0; text-align: center; cursor: pointer; font-size: .85em; border-radius: 9px; color: var(--cpm-sub); white-space: nowrap; transition: background .2s, color .2s; }
+#cpm-settings .cpm-seg-btn.active { color: var(--cpm-ink); font-weight: 700; background: #fff; box-shadow: 0 2px 8px rgba(40, 45, 60, .12); }
 
 /* 연결 (접기) */
 #cpm-settings .cpm-conn summary { display: flex; align-items: center; justify-content: space-between; cursor: pointer; list-style: none; }
 #cpm-settings .cpm-conn summary::-webkit-details-marker { display: none; }
 #cpm-settings .cpm-conn summary .cpm-title { margin: 0; }
-#cpm-settings .cpm-conn summary::after { content: '›'; font-size: 1.2em; margin-left: 8px; transition: transform .2s; }
+#cpm-settings .cpm-conn summary::after { content: '›'; font-size: 1.2em; margin-left: 8px; color: var(--cpm-sub); transition: transform .2s; }
 #cpm-settings .cpm-conn[open] summary::after { transform: rotate(90deg); }
-#cpm-settings .cpm-conn-state { margin-left: auto; font-size: .75em; padding: 1px 8px; border-radius: 9px; background: #f3c9d2; color: #a8566f; }
-#cpm-settings .cpm-conn-state.ok { background: linear-gradient(135deg, var(--cpm-rose2), var(--cpm-rose)); color: #fff; }
-#cpm-settings .cpm-field { display: flex; flex-direction: column; gap: 3px; margin-top: 8px; font-size: .85em; }
-#cpm-settings .cpm-field input {
-    width: 100%; box-sizing: border-box; padding: 7px 10px; border-radius: 10px;
-    border: 1px solid var(--cpm-line); background: #fff; color: var(--cpm-ink); font: inherit; font-size: .95em;
-}
-#cpm-settings .cpm-field input:focus, #cpm-settings .cpm-inline input:focus { outline: 2px solid rgba(201,123,148,.35); border-color: var(--cpm-rose2); }
+#cpm-settings .cpm-conn-state { margin-left: auto; font-size: .75em; padding: 1px 8px; border-radius: 9px; background: rgba(120, 125, 140, .14); color: var(--cpm-sub); }
+#cpm-settings .cpm-conn-state.ok { background: var(--cpm-dark); color: #fff; }
+#cpm-settings .cpm-field { display: flex; flex-direction: column; gap: 3px; margin-top: 8px; font-size: .85em; color: var(--cpm-sub); }

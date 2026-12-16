@@ -1,7 +1,7 @@
 // 🪙 크레딧 미터 — 입력창 위에 AI 크레딧 남은 양(%)을 한 줄로 보여줌
 (() => {
     const NAME = 'credit_meter';
-    const DEFAULTS = {
+    const DEFAULTS = { subDay: 0,
         enabled: true,
         relay: '',
         everyMin: 5,
@@ -9,11 +9,10 @@
         cacheGuard: true,
     };
     const EFFORTS = [
-        ['off', '안 건드림'],
-        ['minimal', '최소'],
-        ['low', '낮게'],
-        ['medium', '보통'],
-        ['high', '높게'],
+        ['off', 'none'],
+        ['low', 'low'],
+        ['medium', 'medium'],
+        ['high', 'high'],
     ];
 
     const ctx = () => window.SillyTavern?.getContext?.();
@@ -26,6 +25,7 @@
         if (!c.extensionSettings[NAME]) c.extensionSettings[NAME] = {};
         const s = c.extensionSettings[NAME];
         for (const [k, v] of Object.entries(DEFAULTS)) if (s[k] === undefined) s[k] = v;
+        if (!EFFORTS.some(([v]) => v === s.effort)) s.effort = 'low';
         return s;
     }
     const save = () => ctx().saveSettingsDebounced();
@@ -104,13 +104,27 @@
         fill.style.width = pct + '%';
         if (pct <= 10) bar.classList.add('cpm-low');
         else if (pct <= 25) bar.classList.add('cpm-warn');
-        const dd = dday(u.reset);
+        const bill = nextBilling(s.subDay);
+        const dd = bill ? dday(bill) : '';
         const badge = bar.querySelector('.cpm-dday');
         badge.textContent = dd;
         badge.hidden = !dd;
         badge.classList.toggle('cpm-dday-soon', /^D-(DAY|[1-3])$/.test(dd));
         text.innerHTML = `${pct.toFixed(1)}<small>%</small>`;
     }
+
+    // 다음 구독 결제일 (매달 N일, 그 달에 N일이 없으면 마지막 날)
+    function nextBilling(n) {
+        n = Number(n);
+        if (!(n >= 1 && n <= 31)) return null;
+        const now = new Date();
+        const at = (y, m) => new Date(y, m, Math.min(n, new Date(y, m + 1, 0).getDate()));
+        let d = at(now.getFullYear(), now.getMonth());
+        const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+        if (d < today) d = at(now.getFullYear(), now.getMonth() + 1);
+        return d;
+    }
+    function dateKo(d) { return `${d.getMonth() + 1}월 ${d.getDate()}일`; }
 
     function dday(reset) {
         const d = reset ? new Date(reset) : null;
@@ -137,7 +151,8 @@
                 `남은 양: <b>${Number(u.percent).toFixed(1)}%</b>`,
                 u.entitlement ? `${fmt(u.remaining)} / ${fmt(u.entitlement)} 크레딧` : '',
                 u.entitlement && u.remaining != null ? `이번 달 쓴 양: ${fmt(u.entitlement - u.remaining)} 크레딧` : '',
-                `다시 가득 차는 날: ${resetKo(u.reset)}`,
+                `크레딧 다시 차는 날: ${resetKo(u.reset)}`,
+                nextBilling(settings().subDay) ? `다음 구독 결제: ${dateKo(nextBilling(settings().subDay))} (${dday(nextBilling(settings().subDay))})` : '구독 결제일: 설정에서 넣어 주세요',
                 u.overagePermitted ? '⚠️ 다 쓰면 추가 요금이 나갈 수 있어요' : '다 쓰면 멈춰요 (추가 요금 없음)',
                 u.overage ? `초과 사용: ${fmt(u.overage)}` : '',
             );
@@ -147,7 +162,7 @@
             lines.push('아직 숫자를 못 받았어요');
         }
         const ef = settings().effort;
-        lines.push(`추론 강도: ${ef === 'off' ? '안 건드림' : ef}`);
+        lines.push(`추론 강도: ${(EFFORTS.find(([v]) => v === ef) || [, ef])[1]}`);
         lines.push(`<small>마지막 확인 ${when}</small>`);
         const html = lines.filter(Boolean).join('<br>');
         const popup = ctx().callGenericPopup;
@@ -205,7 +220,8 @@
         num.innerHTML = `${pct.toFixed(1)}<small>% 남음</small>`;
         const parts = [];
         if (u.remaining != null && u.entitlement != null) parts.push(`${Math.round(u.remaining).toLocaleString()} / ${Math.round(u.entitlement).toLocaleString()}`);
-        if (u.reset) parts.push(`${dday(u.reset)} 충전`);
+        const bill = nextBilling(settings().subDay);
+        if (bill) parts.push(`결제 ${dday(bill)}`);
         sub.textContent = parts.join(' · ');
         fill.style.width = pct + '%';
     }
@@ -233,13 +249,14 @@
 
             <div class="cpm-card">
               <label class="cpm-line"><span>입력창 위에 막대 보이기</span><input type="checkbox" id="cpm-enabled" class="cpm-switch"></label>
+              <label class="cpm-line"><span>구독 결제일</span><span class="cpm-inline">매달 <input id="cpm-subday" type="number" min="1" max="31" placeholder="16"> 일</span></label>
               <label class="cpm-line"><span>자동 새로고침</span><span class="cpm-inline"><input id="cpm-every" type="number" min="1" max="60"> 분</span></label>
             </div>
 
             <div class="cpm-card">
               <div class="cpm-title">추론 강도</div>
               <div id="cpm-effort" class="cpm-seg">${EFFORTS.map(([v, t]) => `<div class="cpm-seg-btn" data-v="${v}">${t}</div>`).join('')}</div>
-              <div class="cpm-hint">한 번 고르면 바꿀 때까지 유지돼요 · 높을수록 크레딧이 빨리 줄어요 · <b>낮게</b> 추천</div>
+              <div class="cpm-hint">한 번 고르면 바꿀 때까지 유지돼요 · 높을수록 크레딧이 빨리 줄어요 · <b>low</b> 추천<br>none은 아무것도 안 붙여서 모델 기본값대로 생각해요</div>
             </div>
 
             <div class="cpm-card">
@@ -273,6 +290,13 @@
         $('cpm-key').addEventListener('change', (e) => { setKey(e.target.value.trim()); state.last = null; paintConn(); refresh(true); });
         $('cpm-relay').addEventListener('change', (e) => { s.relay = e.target.value.trim(); save(); paintConn(); refresh(true); });
         $('cpm-every').addEventListener('change', (e) => { s.everyMin = Math.max(1, Number(e.target.value) || 5); e.target.value = s.everyMin; save(); schedule(); });
+        $('cpm-subday').value = s.subDay || '';
+        $('cpm-subday').addEventListener('change', (e) => {
+            const n = Math.round(Number(e.target.value));
+            s.subDay = n >= 1 && n <= 31 ? n : 0;
+            e.target.value = s.subDay || '';
+            save(); render();
+        });
         $('cpm-test').addEventListener('click', () => refresh(true));
         const paintEffort = () => el.querySelectorAll('.cpm-seg-btn').forEach((b) => b.classList.toggle('active', b.dataset.v === s.effort));
         paintEffort();
@@ -282,7 +306,7 @@
             const btn = e.target.closest('.cpm-seg-btn');
             if (!btn) return;
             s.effort = btn.dataset.v; save(); paintEffort();
-            toastr?.info?.(s.effort === 'off' ? '추론 강도를 건드리지 않아요' : `추론 강도를 '${btn.textContent}'(으)로 고정했어요`, '🪙 크레딧 미터');
+            toastr?.info?.(s.effort === 'off' ? '추론 강도를 따로 붙이지 않아요 (모델 기본값)' : `추론 강도를 ${btn.textContent}(으)로 고정했어요`, '🪙 크레딧 미터');
         });
         paintStatus();
     }
