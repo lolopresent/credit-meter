@@ -4,7 +4,6 @@
     const DEFAULTS = {
         enabled: true,
         relay: '',
-        key: '',
         everyMin: 5,
         effort: 'low',
     };
@@ -29,6 +28,23 @@
         return s;
     }
     const save = () => ctx().saveSettingsDebounced();
+
+    // The API key stays on this device only (never in extensionSettings, which is saved on the server).
+    const KEY_STORE = 'credit_meter_key';
+    function getKey() {
+        try { return localStorage.getItem(KEY_STORE) || ''; } catch { return ''; }
+    }
+    function setKey(v) {
+        try { v ? localStorage.setItem(KEY_STORE, v) : localStorage.removeItem(KEY_STORE); } catch { /* storage blocked */ }
+    }
+    function migrateKey() {
+        const s = settings();
+        if (s.key) {
+            if (!getKey()) setKey(String(s.key).trim());
+            delete s.key;
+            save();
+        }
+    }
 
     const fmt = (n) => (n == null ? '?' : Math.round(n).toLocaleString('ko-KR'));
 
@@ -62,7 +78,7 @@
         bar.classList.remove('cpm-warn', 'cpm-low', 'cpm-err', 'cpm-loading');
         if (state.loading) bar.classList.add('cpm-loading');
 
-        if (!s.key || !s.relay) {
+        if (!getKey() || !s.relay) {
             text.textContent = '확장 설정에서 서버 주소와 API 키를 넣어 주세요';
             fill.style.width = '0%';
             bar.classList.add('cpm-err');
@@ -141,13 +157,14 @@
     // ---------- 가져오기 ----------
     async function refresh(manual = false) {
         const s = settings();
-        if (!s.enabled || !s.key || !s.relay) { render(); return; }
+        const key = getKey();
+        if (!s.enabled || !key || !s.relay) { render(); return; }
         if (state.loading) return;
         if (!manual && Date.now() - state.at < 20000) return;
         state.loading = true; render();
         try {
             const base = s.relay.replace(/\/+$/, '');
-            const r = await fetch(`${base}/usage`, { headers: { authorization: `Bearer ${s.key.trim()}` }, cache: 'no-store' });
+            const r = await fetch(`${base}/usage`, { headers: { authorization: `Bearer ${key}` }, cache: 'no-store' });
             const j = await r.json().catch(() => ({}));
             if (!r.ok) throw new Error(j?.error?.message || `HTTP ${r.status}`);
             const prev = state.last?.percent;
@@ -202,17 +219,17 @@
             <b>추론 강도</b>
             <div id="cpm-effort" class="cpm-seg">${EFFORTS.map(([v, t]) => `<div class="cpm-seg-btn" data-v="${v}">${t}</div>`).join('')}</div>
             <small>한 번 고르면 바꿀 때까지 매 답장에 그대로 붙어요. 생각을 많이 할수록 크레딧이 빨리 줄어요. low 추천. '안 건드림'은 아무것도 안 붙여요.</small>
-            <small>키는 이 SillyTavern 설정에만 저장되고, 중계 서버로만 보내져요. 답장을 받을 때마다 자동으로 다시 확인해요.</small>
+            <small>키는 서버 설정 파일이 아니라 <b>이 기기 브라우저에만</b> 저장돼요. 다른 기기에서는 한 번 더 넣어 주세요. 키는 위 서버 주소로만 보내져요.</small>
           </div>
         </div>`;
         host.appendChild(el);
         const $ = (id) => el.querySelector('#' + id);
         $('cpm-enabled').checked = !!s.enabled;
-        $('cpm-key').value = s.key;
+        $('cpm-key').value = getKey();
         $('cpm-relay').value = s.relay;
         $('cpm-every').value = s.everyMin;
         $('cpm-enabled').addEventListener('change', (e) => { s.enabled = e.target.checked; save(); render(); refresh(true); });
-        $('cpm-key').addEventListener('change', (e) => { s.key = e.target.value.trim(); save(); state.last = null; refresh(true); });
+        $('cpm-key').addEventListener('change', (e) => { setKey(e.target.value.trim()); state.last = null; refresh(true); });
         $('cpm-relay').addEventListener('change', (e) => { s.relay = e.target.value.trim(); save(); refresh(true); });
         $('cpm-every').addEventListener('change', (e) => { s.everyMin = Math.max(1, Number(e.target.value) || 5); save(); schedule(); });
         $('cpm-test').addEventListener('click', () => refresh(true));
@@ -251,6 +268,7 @@
         const c = ctx();
         if (!c) return setTimeout(init, 500);
         settings();
+        migrateKey();
         addSettingsUI();
         render();
         refresh(true);
