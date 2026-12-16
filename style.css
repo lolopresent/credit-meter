@@ -70,3 +70,8 @@
 }
 #cpm-bar .cpm-dday[hidden] { display: none; }
 #cpm-bar .cpm-dday.cpm-dday-soon { background: #e0698b; }
+
+#cpm-settings .cpm-seg { display: grid; grid-template-columns: repeat(5, 1fr); margin: 6px 0; border: 1px solid var(--SmartThemeBorderColor, rgba(128,128,128,.4)); border-radius: 8px; overflow: hidden; }
+#cpm-settings .cpm-seg-btn { padding: 8px 2px; text-align: center; cursor: pointer; font-size: .9em; border-left: 1px solid var(--SmartThemeBorderColor, rgba(128,128,128,.4)); }
+#cpm-settings .cpm-seg-btn:first-child { border-left: 0; }
+#cpm-settings .cpm-seg-btn.active { background: var(--SmartThemeBodyColor, #333); color: var(--SmartThemeBlurTintColor, #fff); font-weight: 700; }

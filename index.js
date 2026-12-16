@@ -6,7 +6,15 @@
         relay: '',
         key: '',
         everyMin: 5,
+        effort: 'low',
     };
+    const EFFORTS = [
+        ['off', '안 건드림'],
+        ['minimal', '최소'],
+        ['low', 'low'],
+        ['medium', 'medium'],
+        ['high', 'high'],
+    ];
 
     const ctx = () => window.SillyTavern?.getContext?.();
     let state = { last: null, error: '', loading: false, at: 0 };
@@ -120,6 +128,8 @@
         } else {
             lines.push('아직 숫자를 못 받았어요');
         }
+        const ef = settings().effort;
+        lines.push(`추론 강도: ${ef === 'off' ? '안 건드림' : ef}`);
         lines.push(`<small>마지막 확인 ${when}</small>`);
         const html = lines.filter(Boolean).join('<br>');
         const popup = ctx().callGenericPopup;
@@ -188,6 +198,10 @@
             <div class="cpm-row">
               <div id="cpm-test" class="menu_button">지금 확인</div>
             </div>
+            <hr>
+            <b>추론 강도</b>
+            <div id="cpm-effort" class="cpm-seg">${EFFORTS.map(([v, t]) => `<div class="cpm-seg-btn" data-v="${v}">${t}</div>`).join('')}</div>
+            <small>한 번 고르면 바꿀 때까지 매 답장에 그대로 붙어요. 생각을 많이 할수록 크레딧이 빨리 줄어요. low 추천. '안 건드림'은 아무것도 안 붙여요.</small>
             <small>키는 이 SillyTavern 설정에만 저장되고, 중계 서버로만 보내져요. 답장을 받을 때마다 자동으로 다시 확인해요.</small>
           </div>
         </div>`;
@@ -202,6 +216,34 @@
         $('cpm-relay').addEventListener('change', (e) => { s.relay = e.target.value.trim(); save(); refresh(true); });
         $('cpm-every').addEventListener('change', (e) => { s.everyMin = Math.max(1, Number(e.target.value) || 5); save(); schedule(); });
         $('cpm-test').addEventListener('click', () => refresh(true));
+        const paintEffort = () => el.querySelectorAll('.cpm-seg-btn').forEach((b) => b.classList.toggle('active', b.dataset.v === s.effort));
+        paintEffort();
+        $('cpm-effort').addEventListener('click', (e) => {
+            const v = e.target.closest('.cpm-seg-btn')?.dataset.v;
+            if (!v) return;
+            s.effort = v; save(); paintEffort();
+            toastr?.info?.(v === 'off' ? '추론 강도를 건드리지 않아요' : `추론 강도 ${v}로 고정했어요`, '🪙 크레딧 미터');
+        });
+    }
+
+    // ---------- 추론 강도 고정 ----------
+    function applyEffort(data) {
+        const e = settings().effort;
+        if (!data || !e || e === 'off') return;
+        data.reasoning_effort = e;
+        if (data.chat_completion_source !== 'custom') return;
+        // Custom 연결은 '추가 본문'에 넣어야 실제로 전송됨
+        const body = String(data.custom_include_body || '').trim();
+        if (body.startsWith('{')) {
+            try {
+                const o = JSON.parse(body);
+                o.reasoning_effort = e;
+                data.custom_include_body = JSON.stringify(o);
+                return;
+            } catch { /* YAML로 처리 */ }
+        }
+        const kept = body.split('\n').filter((l) => !/^\s*reasoning_effort\s*:/.test(l)).join('\n').trim();
+        data.custom_include_body = (kept ? kept + '\n' : '') + `reasoning_effort: ${e}`;
     }
 
     // ---------- 시작 ----------
@@ -218,6 +260,7 @@
             const later = () => { clearTimeout(afterMsgTimer); afterMsgTimer = setTimeout(() => refresh(true), 4000); };
             ev.on(T.MESSAGE_RECEIVED, later);
             ev.on(T.CHAT_CHANGED, () => setTimeout(render, 300));
+            if (T.CHAT_COMPLETION_SETTINGS_READY) ev.on(T.CHAT_COMPLETION_SETTINGS_READY, applyEffort);
         }
         document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
         // 다른 확장이 입력창 주변을 다시 그려도 막대가 사라지지 않게
