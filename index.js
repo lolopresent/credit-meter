@@ -11,9 +11,9 @@
     const EFFORTS = [
         ['off', '안 건드림'],
         ['minimal', '최소'],
-        ['low', 'low'],
-        ['medium', 'medium'],
-        ['high', 'high'],
+        ['low', '낮게'],
+        ['medium', '보통'],
+        ['high', '높게'],
     ];
 
     const ctx = () => window.SillyTavern?.getContext?.();
@@ -68,7 +68,8 @@
         return bar;
     }
 
-    function render() {
+    function render() { renderBar(); paintStatus(); }
+    function renderBar() {
         const s = settings();
         let bar = document.getElementById('cpm-bar');
         if (!s.enabled) { bar?.remove(); return; }
@@ -193,6 +194,22 @@
     }
 
     // ---------- 설정 화면 ----------
+    function paintStatus() {
+        const box = document.getElementById('cpm-status');
+        if (!box) return;
+        const u = state.last;
+        const num = box.querySelector('.cpm-st-num'), sub = box.querySelector('.cpm-st-sub'), fill = box.querySelector('.cpm-st-fill');
+        if (!getKey() || !settings().relay) { num.textContent = '연결 전'; sub.textContent = '아래 연결에 키와 주소를 넣어 주세요'; fill.style.width = '0%'; return; }
+        if (!u || !u.ok || u.percent == null) { num.textContent = state.loading ? '확인 중…' : '—'; sub.textContent = state.error || ''; fill.style.width = '0%'; return; }
+        const pct = Math.max(0, Math.min(100, u.percent));
+        num.innerHTML = `${pct.toFixed(1)}<small>% 남음</small>`;
+        const parts = [];
+        if (u.remaining != null && u.entitlement != null) parts.push(`${Math.round(u.remaining).toLocaleString()} / ${Math.round(u.entitlement).toLocaleString()}`);
+        if (u.reset) parts.push(`${dday(u.reset)} 충전`);
+        sub.textContent = parts.join(' · ');
+        fill.style.width = pct + '%';
+    }
+
     function addSettingsUI() {
         const s = settings();
         const host = document.getElementById('extensions_settings2') || document.getElementById('extensions_settings');
@@ -206,47 +223,68 @@
             <div class="inline-drawer-icon fa-solid fa-circle-chevron-down down"></div>
           </div>
           <div class="inline-drawer-content">
-            <label class="checkbox_label"><input type="checkbox" id="cpm-enabled"> 입력창 위에 보이기</label>
-            <label for="cpm-key">API 키 (추출기로 받은 gho_… 키)</label>
-            <input id="cpm-key" class="text_pole" type="password" autocomplete="off" placeholder="gho_...">
-            <label for="cpm-relay">서버 주소</label>
-            <input id="cpm-relay" class="text_pole" type="text" placeholder="https://…/v1">
-            <label for="cpm-every">자동 새로고침 (분)</label>
-            <input id="cpm-every" class="text_pole" type="number" min="1" max="60">
-            <div class="cpm-row">
-              <div id="cpm-test" class="menu_button">지금 확인</div>
+            <div id="cpm-status" class="cpm-card cpm-status">
+              <div class="cpm-st-top">
+                <div><div class="cpm-st-num">—</div><div class="cpm-st-sub"></div></div>
+                <div id="cpm-test" class="cpm-pill" title="지금 확인">↻</div>
+              </div>
+              <div class="cpm-st-track"><span class="cpm-st-fill"></span></div>
             </div>
-            <hr>
-            <label class="checkbox_label"><input type="checkbox" id="cpm-guard"> 캐시 지키기</label>
-            <small>Memoria 관계 장부처럼 매 턴 바뀌는 기록이 대화 기록 <b>앞</b>에 끼어 있으면, 보내기 직전에 <b>마지막 내 메시지 바로 앞</b>으로 옮겨요. 앞부분이 매번 같아져서 캐시가 잘 먹어요.</small>
-            <hr>
-            <b>추론 강도</b>
-            <div id="cpm-effort" class="cpm-seg">${EFFORTS.map(([v, t]) => `<div class="cpm-seg-btn" data-v="${v}">${t}</div>`).join('')}</div>
-            <small>한 번 고르면 바꿀 때까지 매 답장에 그대로 붙어요. 생각을 많이 할수록 크레딧이 빨리 줄어요. low 추천. '안 건드림'은 아무것도 안 붙여요.</small>
-            <small>키는 서버 설정 파일이 아니라 <b>이 기기 브라우저에만</b> 저장돼요. 다른 기기에서는 한 번 더 넣어 주세요. 키는 위 서버 주소로만 보내져요.</small>
+
+            <div class="cpm-card">
+              <label class="cpm-line"><span>입력창 위에 막대 보이기</span><input type="checkbox" id="cpm-enabled" class="cpm-switch"></label>
+              <label class="cpm-line"><span>자동 새로고침</span><span class="cpm-inline"><input id="cpm-every" type="number" min="1" max="60"> 분</span></label>
+            </div>
+
+            <div class="cpm-card">
+              <div class="cpm-title">추론 강도</div>
+              <div id="cpm-effort" class="cpm-seg">${EFFORTS.map(([v, t]) => `<div class="cpm-seg-btn" data-v="${v}">${t}</div>`).join('')}</div>
+              <div class="cpm-hint">한 번 고르면 바꿀 때까지 유지돼요 · 높을수록 크레딧이 빨리 줄어요 · <b>낮게</b> 추천</div>
+            </div>
+
+            <div class="cpm-card">
+              <label class="cpm-line"><span>캐시 지키기</span><input type="checkbox" id="cpm-guard" class="cpm-switch"></label>
+              <div class="cpm-hint">매 턴 바뀌는 기록(관계 장부 등)을 뒤로 옮겨서 캐시가 잘 먹게 해요</div>
+            </div>
+
+            <details class="cpm-card cpm-conn">
+              <summary><span class="cpm-title">연결</span><span class="cpm-conn-state"></span></summary>
+              <div class="cpm-field"><span>API 키</span><input id="cpm-key" type="password" autocomplete="off" placeholder="gho_..."></div>
+              <div class="cpm-field"><span>서버 주소</span><input id="cpm-relay" type="text" placeholder="https://…/v1"></div>
+              <div class="cpm-hint">키는 이 기기 브라우저에만 저장되고, 위 서버 주소로만 보내져요</div>
+            </details>
           </div>
         </div>`;
         host.appendChild(el);
         const $ = (id) => el.querySelector('#' + id);
+        const paintConn = () => {
+            const ok = !!getKey() && !!s.relay;
+            const st = el.querySelector('.cpm-conn-state');
+            st.textContent = ok ? '연결됨' : '설정 필요';
+            st.classList.toggle('ok', ok);
+        };
         $('cpm-enabled').checked = !!s.enabled;
         $('cpm-key').value = getKey();
         $('cpm-relay').value = s.relay;
         $('cpm-every').value = s.everyMin;
+        if (!getKey() || !s.relay) el.querySelector('.cpm-conn').open = true;
+        paintConn();
         $('cpm-enabled').addEventListener('change', (e) => { s.enabled = e.target.checked; save(); render(); refresh(true); });
-        $('cpm-key').addEventListener('change', (e) => { setKey(e.target.value.trim()); state.last = null; refresh(true); });
-        $('cpm-relay').addEventListener('change', (e) => { s.relay = e.target.value.trim(); save(); refresh(true); });
-        $('cpm-every').addEventListener('change', (e) => { s.everyMin = Math.max(1, Number(e.target.value) || 5); save(); schedule(); });
+        $('cpm-key').addEventListener('change', (e) => { setKey(e.target.value.trim()); state.last = null; paintConn(); refresh(true); });
+        $('cpm-relay').addEventListener('change', (e) => { s.relay = e.target.value.trim(); save(); paintConn(); refresh(true); });
+        $('cpm-every').addEventListener('change', (e) => { s.everyMin = Math.max(1, Number(e.target.value) || 5); e.target.value = s.everyMin; save(); schedule(); });
         $('cpm-test').addEventListener('click', () => refresh(true));
         const paintEffort = () => el.querySelectorAll('.cpm-seg-btn').forEach((b) => b.classList.toggle('active', b.dataset.v === s.effort));
         paintEffort();
         $('cpm-guard').checked = s.cacheGuard !== false;
         $('cpm-guard').addEventListener('change', (e) => { s.cacheGuard = e.target.checked; save(); });
         $('cpm-effort').addEventListener('click', (e) => {
-            const v = e.target.closest('.cpm-seg-btn')?.dataset.v;
-            if (!v) return;
-            s.effort = v; save(); paintEffort();
-            toastr?.info?.(v === 'off' ? '추론 강도를 건드리지 않아요' : `추론 강도 ${v}로 고정했어요`, '🪙 크레딧 미터');
+            const btn = e.target.closest('.cpm-seg-btn');
+            if (!btn) return;
+            s.effort = btn.dataset.v; save(); paintEffort();
+            toastr?.info?.(s.effort === 'off' ? '추론 강도를 건드리지 않아요' : `추론 강도를 '${btn.textContent}'(으)로 고정했어요`, '🪙 크레딧 미터');
         });
+        paintStatus();
     }
 
     // ---------- 캐시 지키기 ----------

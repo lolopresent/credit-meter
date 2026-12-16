@@ -57,14 +57,76 @@
 #cpm-bar.cpm-err .cpm-text { flex: 1 1 auto; font-weight: 500; opacity: .75; overflow: hidden; text-overflow: ellipsis; }
 #cpm-bar.cpm-loading .cpm-fill { opacity: .6; }
 
-#cpm-settings label { display: block; margin-top: 6px; }
-#cpm-settings .cpm-row { display: flex; gap: 6px; margin: 8px 0 4px; }
-.cpm-raw { max-height: 40vh; overflow: auto; font-size: .75em; text-align: left; white-space: pre-wrap; }
-#cpm-settings .menu_button { width: auto; white-space: nowrap; padding: 4px 14px; }
+/* ---------- 설정 패널 ---------- */
+#cpm-settings { --cpm-rose: #c97b94; --cpm-rose2: #e7a0b0; --cpm-ink: #8a5566; --cpm-line: #efd9dd; }
+#cpm-settings .inline-drawer-content { padding-top: 6px; }
+#cpm-settings .cpm-card {
+    margin: 8px 0;
+    padding: 10px 12px;
+    border-radius: 14px;
+    border: 1px solid var(--cpm-line);
+    background: linear-gradient(135deg, rgba(255,248,248,.9), rgba(251,238,240,.9));
+    color: var(--cpm-ink);
+    box-shadow: 0 2px 8px rgba(160,100,115,.06);
+}
+#cpm-settings .cpm-title { font-weight: 700; font-size: .95em; margin-bottom: 6px; }
+#cpm-settings .cpm-hint { font-size: .78em; opacity: .75; line-height: 1.45; margin-top: 6px; }
+#cpm-settings .cpm-hint b { color: var(--cpm-rose); }
 
+/* 상태 카드 */
+#cpm-settings .cpm-status { background: linear-gradient(135deg, #fbe9ee, #f6dbe3); }
+#cpm-settings .cpm-st-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+#cpm-settings .cpm-st-num { font-size: 1.6em; font-weight: 800; line-height: 1.1; font-variant-numeric: tabular-nums; color: #a8566f; }
+#cpm-settings .cpm-st-num small { font-size: .5em; font-weight: 600; margin-left: 3px; opacity: .8; }
+#cpm-settings .cpm-st-sub { font-size: .78em; opacity: .75; margin-top: 2px; font-variant-numeric: tabular-nums; }
+#cpm-settings .cpm-st-track { margin-top: 8px; height: 8px; border-radius: 9px; background: rgba(255,255,255,.7); overflow: hidden; }
+#cpm-settings .cpm-st-fill { display: block; height: 100%; width: 0; border-radius: 9px; background: linear-gradient(90deg, var(--cpm-rose2), var(--cpm-rose)); transition: width .6s ease; }
+#cpm-settings .cpm-pill {
+    flex: none; width: 34px; height: 34px; border-radius: 50%;
+    display: grid; place-items: center; cursor: pointer; font-size: 1.1em; font-weight: 700;
+    color: #fff; background: linear-gradient(135deg, var(--cpm-rose2), var(--cpm-rose));
+    box-shadow: 0 2px 6px rgba(201,123,148,.35);
+}
+#cpm-settings .cpm-pill:active { transform: scale(.94); }
 
+/* 줄: 글씨 왼쪽, 스위치/입력 오른쪽 */
+#cpm-settings .cpm-line { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 0; padding: 4px 0; cursor: pointer; font-size: .92em; }
+#cpm-settings .cpm-line + .cpm-line { border-top: 1px dashed var(--cpm-line); padding-top: 8px; margin-top: 4px; }
+#cpm-settings .cpm-inline { display: flex; align-items: center; gap: 6px; font-size: .9em; }
+#cpm-settings .cpm-inline input {
+    width: 54px; padding: 4px 6px; text-align: center; border-radius: 9px;
+    border: 1px solid var(--cpm-line); background: #fff; color: var(--cpm-ink); font: inherit;
+}
 
-#cpm-settings .cpm-seg { display: grid; grid-template-columns: repeat(5, 1fr); margin: 6px 0; border: 1px solid var(--SmartThemeBorderColor, rgba(128,128,128,.4)); border-radius: 8px; overflow: hidden; }
-#cpm-settings .cpm-seg-btn { padding: 8px 2px; text-align: center; cursor: pointer; font-size: .9em; border-left: 1px solid var(--SmartThemeBorderColor, rgba(128,128,128,.4)); }
-#cpm-settings .cpm-seg-btn:first-child { border-left: 0; }
-#cpm-settings .cpm-seg-btn.active { background: var(--SmartThemeBodyColor, #333); color: var(--SmartThemeBlurTintColor, #fff); font-weight: 700; }
+/* 스위치 */
+#cpm-settings input.cpm-switch {
+    -webkit-appearance: none; appearance: none; flex: none;
+    width: 40px; height: 22px; margin: 0; border-radius: 22px; position: relative; cursor: pointer;
+    background: #ead7dc; border: 0; transition: background .2s;
+}
+#cpm-settings input.cpm-switch::after {
+    content: ''; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%;
+    background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.2); transition: transform .2s;
+}
+#cpm-settings input.cpm-switch:checked { background: linear-gradient(90deg, var(--cpm-rose2), var(--cpm-rose)); }
+#cpm-settings input.cpm-switch:checked::after { transform: translateX(18px); }
+
+/* 추론 강도 */
+#cpm-settings .cpm-seg { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; padding: 3px; border-radius: 12px; background: rgba(255,255,255,.7); }
+#cpm-settings .cpm-seg-btn { padding: 7px 0; text-align: center; cursor: pointer; font-size: .82em; border-radius: 9px; color: var(--cpm-ink); white-space: nowrap; transition: background .2s, color .2s; }
+#cpm-settings .cpm-seg-btn.active { color: #fff; font-weight: 700; background: linear-gradient(135deg, var(--cpm-rose2), var(--cpm-rose)); box-shadow: 0 2px 6px rgba(201,123,148,.35); }
+
+/* 연결 (접기) */
+#cpm-settings .cpm-conn summary { display: flex; align-items: center; justify-content: space-between; cursor: pointer; list-style: none; }
+#cpm-settings .cpm-conn summary::-webkit-details-marker { display: none; }
+#cpm-settings .cpm-conn summary .cpm-title { margin: 0; }
+#cpm-settings .cpm-conn summary::after { content: '›'; font-size: 1.2em; margin-left: 8px; transition: transform .2s; }
+#cpm-settings .cpm-conn[open] summary::after { transform: rotate(90deg); }
+#cpm-settings .cpm-conn-state { margin-left: auto; font-size: .75em; padding: 1px 8px; border-radius: 9px; background: #f3c9d2; color: #a8566f; }
+#cpm-settings .cpm-conn-state.ok { background: linear-gradient(135deg, var(--cpm-rose2), var(--cpm-rose)); color: #fff; }
+#cpm-settings .cpm-field { display: flex; flex-direction: column; gap: 3px; margin-top: 8px; font-size: .85em; }
+#cpm-settings .cpm-field input {
+    width: 100%; box-sizing: border-box; padding: 7px 10px; border-radius: 10px;
+    border: 1px solid var(--cpm-line); background: #fff; color: var(--cpm-ink); font: inherit; font-size: .95em;
+}
+#cpm-settings .cpm-field input:focus, #cpm-settings .cpm-inline input:focus { outline: 2px solid rgba(201,123,148,.35); border-color: var(--cpm-rose2); }
