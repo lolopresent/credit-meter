@@ -6,6 +6,7 @@
         relay: '',
         everyMin: 5,
         effort: 'low',
+        cacheGuard: true,
     };
     const EFFORTS = [
         ['off', '안 건드림'],
@@ -216,6 +217,9 @@
               <div id="cpm-test" class="menu_button">지금 확인</div>
             </div>
             <hr>
+            <label class="checkbox_label"><input type="checkbox" id="cpm-guard"> 캐시 지키기</label>
+            <small>Memoria 관계 장부처럼 매 턴 바뀌는 기록이 대화 기록 <b>앞</b>에 끼어 있으면, 보내기 직전에 <b>마지막 내 메시지 바로 앞</b>으로 옮겨요. 앞부분이 매번 같아져서 캐시가 잘 먹어요.</small>
+            <hr>
             <b>추론 강도</b>
             <div id="cpm-effort" class="cpm-seg">${EFFORTS.map(([v, t]) => `<div class="cpm-seg-btn" data-v="${v}">${t}</div>`).join('')}</div>
             <small>한 번 고르면 바꿀 때까지 매 답장에 그대로 붙어요. 생각을 많이 할수록 크레딧이 빨리 줄어요. low 추천. '안 건드림'은 아무것도 안 붙여요.</small>
@@ -235,12 +239,49 @@
         $('cpm-test').addEventListener('click', () => refresh(true));
         const paintEffort = () => el.querySelectorAll('.cpm-seg-btn').forEach((b) => b.classList.toggle('active', b.dataset.v === s.effort));
         paintEffort();
+        $('cpm-guard').checked = s.cacheGuard !== false;
+        $('cpm-guard').addEventListener('change', (e) => { s.cacheGuard = e.target.checked; save(); });
         $('cpm-effort').addEventListener('click', (e) => {
             const v = e.target.closest('.cpm-seg-btn')?.dataset.v;
             if (!v) return;
             s.effort = v; save(); paintEffort();
             toastr?.info?.(v === 'off' ? '추론 강도를 건드리지 않아요' : `추론 강도 ${v}로 고정했어요`, '🪙 크레딧 미터');
         });
+    }
+
+    // ---------- 캐시 지키기 ----------
+    // Blocks that change every turn (e.g. Memoria's relationship ledger) break the prompt cache for
+    // everything after them. If one sits before the chat history, move it to the front of the last
+    // user message so the long prefix (system prompt + history) stays identical between turns.
+    const VOLATILE = [
+        /\s*\[以下为参考记录[^\]]*\]\s*<relationships\b[\s\S]*?(?:<\/relationships>|$)/,
+        /\s*<relationships\b[\s\S]*?(?:<\/relationships>|$)/,
+    ];
+    function guardCache(data) {
+        if (settings().cacheGuard === false) return;
+        const msgs = data?.messages;
+        if (!Array.isArray(msgs) || msgs.length < 3) return;
+        let last = -1;
+        for (let i = msgs.length - 1; i >= 0; i--) {
+            if (msgs[i]?.role === 'user' && typeof msgs[i].content === 'string') { last = i; break; }
+        }
+        if (last < 1) return;
+        const moved = [];
+        for (let i = 0; i < last; i++) {
+            const m = msgs[i];
+            if (typeof m?.content !== 'string') continue;
+            for (const re of VOLATILE) {
+                const hit = m.content.match(re);
+                if (!hit) continue;
+                // Only move blocks that sit well before the end of the prompt (otherwise they're harmless).
+                m.content = (m.content.slice(0, hit.index) + m.content.slice(hit.index + hit[0].length)).trimEnd();
+                moved.push(hit[0].trim());
+                break;
+            }
+        }
+        if (!moved.length) return;
+        msgs[last].content = moved.join('\n\n') + '\n\n' + msgs[last].content;
+        console.debug('[크레딧 미터] 캐시 지키기: 바뀌는 기록을 마지막 메시지 앞으로 옮김', moved.length);
     }
 
     // ---------- 추론 강도 고정 ----------
@@ -278,7 +319,10 @@
             const later = () => { clearTimeout(afterMsgTimer); afterMsgTimer = setTimeout(() => refresh(true), 4000); };
             ev.on(T.MESSAGE_RECEIVED, later);
             ev.on(T.CHAT_CHANGED, () => setTimeout(render, 300));
-            if (T.CHAT_COMPLETION_SETTINGS_READY) ev.on(T.CHAT_COMPLETION_SETTINGS_READY, applyEffort);
+            if (T.CHAT_COMPLETION_SETTINGS_READY) {
+                ev.on(T.CHAT_COMPLETION_SETTINGS_READY, applyEffort);
+                ev.on(T.CHAT_COMPLETION_SETTINGS_READY, guardCache);
+            }
         }
         document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
         // 다른 확장이 입력창 주변을 다시 그려도 막대가 사라지지 않게
