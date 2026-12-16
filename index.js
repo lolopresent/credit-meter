@@ -304,6 +304,26 @@
         data.custom_include_body = (kept ? kept + '\n' : '') + `reasoning_effort: ${e}`;
     }
 
+    // ---------- 번역 확장(Interpres) 도우미 ----------
+    // "이전 메시지 더 보기"로 불러온 옛 메시지에는 Interpres가 버튼을 안 붙인다.
+    // Interpres 자신의 처리기를 없는 메시지 번호(-1)로 불러, 번역은 하지 않고 버튼만 다시 붙이게 한다.
+    function fixInterpres() {
+        const c = ctx();
+        const ev = c?.eventSource, T = c?.event_types || c?.eventTypes;
+        const list = ev?.events?.[T?.CHARACTER_MESSAGE_RENDERED];
+        if (!Array.isArray(list)) return;
+        for (const fn of list) {
+            let src = '';
+            try { src = Function.prototype.toString.call(fn); } catch { continue; }
+            if (src.includes('decorateMessages') && src.includes('translateIncoming')) {
+                Promise.resolve().then(() => fn.call(ev, -1)).catch(() => {});
+                return;
+            }
+        }
+    }
+    let interpTimer = null;
+    const fixInterpresSoon = () => { clearTimeout(interpTimer); interpTimer = setTimeout(fixInterpres, 300); };
+
     // ---------- 시작 ----------
     function init() {
         const c = ctx();
@@ -323,7 +343,13 @@
                 ev.on(T.CHAT_COMPLETION_SETTINGS_READY, applyEffort);
                 ev.on(T.CHAT_COMPLETION_SETTINGS_READY, guardCache);
             }
+            if (T.MORE_MESSAGES_LOADED) ev.on(T.MORE_MESSAGES_LOADED, fixInterpresSoon);
         }
+        // 이벤트가 없는 버전 대비: 채팅에 메시지가 새로 끼워지면 확인
+        const chatEl = document.getElementById('chat');
+        if (chatEl) new MutationObserver((muts) => {
+            if (muts.some((m) => [...m.addedNodes].some((n) => n.classList?.contains('mes') && !n.querySelector('.interp_msg_btn')))) fixInterpresSoon();
+        }).observe(chatEl, { childList: true });
         document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
         // 다른 확장이 입력창 주변을 다시 그려도 막대가 사라지지 않게
         new MutationObserver(() => { if (settings().enabled && !document.getElementById('cpm-bar')) render(); })
