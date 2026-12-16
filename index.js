@@ -91,7 +91,7 @@
         badge.textContent = dd;
         badge.hidden = !dd;
         badge.classList.toggle('cpm-dday-soon', /^D-(DAY|[1-3])$/.test(dd));
-        text.textContent = `${pct.toFixed(1)}%`;
+        text.innerHTML = `${pct.toFixed(1)}<small>%</small>`;
     }
 
     function dday(reset) {

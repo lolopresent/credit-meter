@@ -1,72 +1,70 @@
 #cpm-bar {
     display: flex;
     align-items: center;
-    gap: 6px;
-    margin: 2px 6px;
-    padding: 3px 8px;
-    font-size: 0.78em;
-    line-height: 1.3;
-    border: 1px solid var(--SmartThemeBorderColor, rgba(128,128,128,.3));
-    border-radius: 999px;
-    background: var(--SmartThemeBlurTintColor, rgba(0,0,0,.05));
-    color: var(--SmartThemeBodyColor, inherit);
+    gap: 8px;
+    margin: 4px 6px;
+    padding: 5px 7px 5px 12px;
+    border-radius: 14px;
+    background: linear-gradient(135deg, #fff8f8, #fbeef0);
+    border: 1px solid #efd9dd;
+    box-shadow: 0 2px 8px rgba(160, 100, 115, .08);
+    color: #8a5566;
     cursor: pointer;
     user-select: none;
     -webkit-user-select: none;
     -webkit-touch-callout: none;
 }
-#cpm-bar .cpm-ico { flex: none; }
+#cpm-bar .cpm-ico { display: none; }
 #cpm-bar .cpm-track {
     flex: 1 1 auto;
-    height: 6px;
-    border-radius: 999px;
-    background: rgba(128,128,128,.25);
+    height: 7px;
+    border-radius: 9px;
+    background: #f1e1e4;
     overflow: hidden;
 }
 #cpm-bar .cpm-fill {
     display: block;
     height: 100%;
     width: 0%;
-    border-radius: inherit;
-    background: #4caf7d;
-    transition: width .5s ease;
+    border-radius: 9px;
+    background: linear-gradient(90deg, #e7a0b0, #c97b94);
+    transition: width .6s ease;
 }
 #cpm-bar .cpm-text {
     flex: none;
-    min-width: 0;
+    font-size: 0.85em;
+    font-weight: 700;
     white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    opacity: .9;
+    font-variant-numeric: tabular-nums;
 }
-#cpm-bar.cpm-warn .cpm-fill { background: #e0a030; }
-#cpm-bar.cpm-low .cpm-fill { background: #d9534f; }
-#cpm-bar.cpm-low .cpm-text { color: #d9534f; opacity: 1; }
-#cpm-bar.cpm-err .cpm-text { opacity: .65; }
-#cpm-bar.cpm-loading .cpm-ico { animation: cpm-spin 1s linear infinite; }
-@keyframes cpm-spin { to { transform: rotateY(360deg); } }
+#cpm-bar .cpm-text small { font-size: .75em; opacity: .7; margin-left: 1px; }
+#cpm-bar .cpm-dday {
+    flex: none;
+    padding: 1px 8px;
+    font-size: 0.75em;
+    font-weight: 700;
+    line-height: 1.6;
+    border-radius: 9px;
+    color: #fff;
+    background: #c97b94;
+}
+#cpm-bar .cpm-dday[hidden] { display: none; }
+#cpm-bar .cpm-dday.cpm-dday-soon { background: linear-gradient(135deg, #e7708f, #c2456a); }
+#cpm-bar.cpm-warn .cpm-fill { background: linear-gradient(90deg, #f0b38a, #d98a5f); }
+#cpm-bar.cpm-low .cpm-fill { background: linear-gradient(90deg, #ec7f8f, #c2456a); }
+#cpm-bar.cpm-low .cpm-text { color: #c2456a; }
+#cpm-bar.cpm-err .cpm-track { display: none; }
+#cpm-bar.cpm-err .cpm-text { flex: 1 1 auto; font-weight: 500; opacity: .75; overflow: hidden; text-overflow: ellipsis; }
+#cpm-bar.cpm-loading .cpm-fill { opacity: .6; }
 
 #cpm-settings label { display: block; margin-top: 6px; }
 #cpm-settings .cpm-row { display: flex; gap: 6px; margin: 8px 0 4px; }
 .cpm-raw { max-height: 40vh; overflow: auto; font-size: .75em; text-align: left; white-space: pre-wrap; }
 #cpm-settings .menu_button { width: auto; white-space: nowrap; padding: 4px 14px; }
 
-#cpm-bar .cpm-dday {
-    flex: none;
-    padding: 0 7px;
-    font-size: 0.9em;
-    font-weight: 700;
-    line-height: 1.6;
-    border-radius: 999px;
-    color: #fff;
-    background: #7c6cd8;
-}
-#cpm-bar .cpm-dday[hidden] { display: none; }
-#cpm-bar .cpm-dday.cpm-dday-soon { background: #e0698b; }
+
 
 #cpm-settings .cpm-seg { display: grid; grid-template-columns: repeat(5, 1fr); margin: 6px 0; border: 1px solid var(--SmartThemeBorderColor, rgba(128,128,128,.4)); border-radius: 8px; overflow: hidden; }
 #cpm-settings .cpm-seg-btn { padding: 8px 2px; text-align: center; cursor: pointer; font-size: .9em; border-left: 1px solid var(--SmartThemeBorderColor, rgba(128,128,128,.4)); }
 #cpm-settings .cpm-seg-btn:first-child { border-left: 0; }
 #cpm-settings .cpm-seg-btn.active { background: var(--SmartThemeBodyColor, #333); color: var(--SmartThemeBlurTintColor, #fff); font-weight: 700; }
-#cpm-bar.cpm-err .cpm-track { display: none; }
-#cpm-bar.cpm-err .cpm-text { flex: 1 1 auto; }
