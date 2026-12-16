@@ -1,8 +1,5 @@
 #cpm-bar {
-    position: relative;
-    margin-top: 10px !important;
     display: flex;
-    width: fit-content;
     align-items: center;
     gap: 6px;
     margin: 2px 6px;
@@ -20,7 +17,7 @@
 }
 #cpm-bar .cpm-ico { flex: none; }
 #cpm-bar .cpm-track {
-    flex: 0 0 64px;
+    flex: 1 1 auto;
     height: 6px;
     border-radius: 999px;
     background: rgba(128,128,128,.25);
@@ -35,7 +32,7 @@
     transition: width .5s ease;
 }
 #cpm-bar .cpm-text {
-    flex: 1 1 auto;
+    flex: none;
     min-width: 0;
     white-space: nowrap;
     overflow: hidden;
@@ -55,18 +52,14 @@
 #cpm-settings .menu_button { width: auto; white-space: nowrap; padding: 4px 14px; }
 
 #cpm-bar .cpm-dday {
-    position: absolute;
-    top: -9px;
-    left: 6px;
-    padding: 0 6px;
-    font-size: 0.82em;
+    flex: none;
+    padding: 0 7px;
+    font-size: 0.9em;
     font-weight: 700;
-    line-height: 1.5;
+    line-height: 1.6;
     border-radius: 999px;
     color: #fff;
     background: #7c6cd8;
-    box-shadow: 0 1px 2px rgba(0,0,0,.2);
-    pointer-events: none;
 }
 #cpm-bar .cpm-dday[hidden] { display: none; }
 #cpm-bar .cpm-dday.cpm-dday-soon { background: #e0698b; }
@@ -75,3 +68,5 @@
 #cpm-settings .cpm-seg-btn { padding: 8px 2px; text-align: center; cursor: pointer; font-size: .9em; border-left: 1px solid var(--SmartThemeBorderColor, rgba(128,128,128,.4)); }
 #cpm-settings .cpm-seg-btn:first-child { border-left: 0; }
 #cpm-settings .cpm-seg-btn.active { background: var(--SmartThemeBodyColor, #333); color: var(--SmartThemeBlurTintColor, #fff); font-weight: 700; }
+#cpm-bar.cpm-err .cpm-track { display: none; }
+#cpm-bar.cpm-err .cpm-text { flex: 1 1 auto; }

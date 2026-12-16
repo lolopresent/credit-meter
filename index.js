@@ -42,10 +42,10 @@
         bar.id = 'cpm-bar';
         bar.title = '눌러서 자세히 보기';
         bar.innerHTML = `
-            <span class="cpm-dday" hidden></span>
             <span class="cpm-ico">🪙</span>
             <span class="cpm-track"><span class="cpm-fill"></span></span>
-            <span class="cpm-text">크레딧 확인 중…</span>`;
+            <span class="cpm-text">크레딧 확인 중…</span>
+            <span class="cpm-dday" hidden></span>`;
         sendForm.parentElement.insertBefore(bar, sendForm);
         bar.addEventListener('click', async () => { await refresh(true); showDetail(); });
         return bar;
