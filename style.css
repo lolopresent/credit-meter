@@ -187,3 +187,9 @@
 #cpm-bar.cpm-nano-only .cpm-dday { display: none; }
 #cpm-bar.cpm-nano-only { justify-content: flex-start; }
 #cpm-settings #cpm-nano-card .cpm-line { margin-top: 8px; }
+#cpm-bar .cpm-nano-val small { font-size: .78em; opacity: .6; margin-left: 1px; }
+#cpm-bar .cpm-nano.cpm-nano-warn { color: #b07a45; }
+#cpm-bar .cpm-nano.cpm-nano-warn .cpm-nano-tag { background: #c99563; }
+/* NanoGPT 구독만 쓸 때: 칩은 이름표, 막대가 남은 양 */
+#cpm-bar.cpm-nano-sub .cpm-nano { order: -1; }
+#cpm-bar.cpm-nano-sub .cpm-nano-low, #cpm-bar.cpm-nano-sub .cpm-nano-warn { color: var(--cpm-ink); border-color: var(--cpm-line); }
