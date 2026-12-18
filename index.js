@@ -185,8 +185,11 @@
         bar = document.createElement('div');
         bar.id = 'cpm-bar';
         sendForm.parentElement.insertBefore(bar, sendForm);
-        // Tap the name: next service (one-at-a-time view). Tap anywhere else: the on/off panel.
-        bar.addEventListener('click', (e) => { if (e.target.closest('.cpm-src-flip') && flipSource()) return; openPanel(bar); });
+        // One tap on the name: next service. One tap elsewhere: the on/off panel.
+        // Two quick taps anywhere: switch between one-at-a-time and all-at-once.
+        tapper(bar,
+            (e) => { if (e.target.closest('.cpm-src-flip') && flipSource()) return; openPanel(bar); },
+            () => { const s = settings(); s.expanded = !s.expanded; save(); closePanel(); render(); syncSettingsUI(); });
         return bar;
     }
 
@@ -804,8 +807,8 @@
         const paintLook = () => {
             el.querySelectorAll('#cpm-look .cpm-seg-btn').forEach((b) => b.classList.toggle('active', b.dataset.v === viewOf(s)));
             el.querySelector('.cpm-look-hint').innerHTML = s.expanded
-                ? '입력창 위에 켜 둔 서비스가 한 줄씩 다 떠요 · 누르면 켜기·끄기 창'
-                : '입력창 위에 하나씩 떠요 · 이름을 누르면 다음 서비스, 나머지를 누르면 켜기·끄기 창';
+                ? '입력창 위에 켜 둔 서비스가 한 줄씩 다 떠요 · 누르면 켜기·끄기 창 · 두 번 누르면 하나씩 보기'
+                : '입력창 위에 하나씩 떠요 · 이름을 누르면 다음 서비스, 나머지를 누르면 켜기·끄기 창 · 두 번 누르면 전부 보기';
         };
         paintLook();
         syncSettingsUI = () => {
