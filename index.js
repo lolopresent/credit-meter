@@ -7,6 +7,7 @@
         everyMin: 5,
         effort: 'low',
         cacheGuard: true,
+        mainOn: true,
         nanoOn: true,
         nanoWarn: 2,
         dsOn: true,
@@ -64,7 +65,7 @@
     }
     const dsReady = () => settings().dsOn !== false && !!getDsKey();
     const money = (n, cur) => (cur === 'CNY' ? '¥' : '$') + Number(n).toFixed(2);
-    const mainReady = () => !!getKey() && !!settings().relay;
+    const mainReady = () => settings().mainOn !== false && !!getKey() && !!settings().relay;
     const usd = (n) => '$' + Number(n).toFixed(2);
 
     function migrateKey() {
@@ -123,6 +124,13 @@
             if (t.left <= 10) bar.classList.add('cpm-low'); else if (t.left <= 25) bar.classList.add('cpm-warn');
             bar.querySelector('.cpm-nano-val').textContent = t.short;
             bar.querySelector('.cpm-dday').hidden = true;
+            return;
+        }
+        if (s.mainOn === false) {
+            // Main meter switched off and nothing else on: keep a quiet hint instead of an empty bar.
+            text.textContent = '보일 항목이 꺼져 있어요';
+            fill.style.width = '0%';
+            bar.classList.add('cpm-err');
             return;
         }
         if (!getKey() || !s.relay) {
@@ -267,7 +275,7 @@
     async function refresh(manual = false) {
         const s = settings();
         const key = getKey();
-        if (!s.enabled || !key || !s.relay) { render(); return; }
+        if (!s.enabled || !key || !s.relay || s.mainOn === false) { render(); return; }
         if (state.loading) return;
         if (!manual && Date.now() - state.at < 20000) return;
         state.loading = true; render();
@@ -428,6 +436,7 @@
             sub.textContent = [nanoReady() && nano.error ? `Nano: ${nano.error}` : '', dsReady() && ds.error ? `DeepSeek: ${ds.error}` : ''].filter(Boolean).join(' · ');
             if (!t) fill.style.width = '0%'; return;
         }
+        if (settings().mainOn === false) { num.textContent = '꺼짐'; sub.textContent = '켜 둔 항목이 없어요'; fill.style.width = '0%'; return; }
         if (!getKey() || !settings().relay) { num.textContent = '연결 전'; sub.textContent = '아래 연결에 키와 주소를 넣어 주세요'; fill.style.width = '0%'; return; }
         if (!u || !u.ok || u.percent == null) { num.textContent = state.loading ? '확인 중…' : '—'; sub.textContent = state.error || ''; fill.style.width = '0%'; return; }
         const pct = Math.max(0, Math.min(100, u.percent));
@@ -478,6 +487,14 @@
               <div class="cpm-hint">매 턴 바뀌는 기록(관계 장부 등)을 뒤로 옮겨서 캐시가 잘 먹게 해요</div>
             </div>
 
+            <details class="cpm-card cpm-conn" id="cpm-main-card">
+              <summary><span class="cpm-title">기본 크레딧</span><span class="cpm-conn-state cpm-main-state"></span></summary>
+              <label class="cpm-line"><span>막대에 보이기</span><input type="checkbox" id="cpm-main-on" class="cpm-switch"></label>
+              <div class="cpm-field"><span>API 키</span><input id="cpm-key" type="password" autocomplete="off" placeholder="gho_..."></div>
+              <div class="cpm-field"><span>서버 주소</span><input id="cpm-relay" type="text" placeholder="https://…/v1"></div>
+              <div class="cpm-hint">키는 이 기기 브라우저에만 저장되고, 위 서버 주소로만 보내져요</div>
+            </details>
+
             <details class="cpm-card cpm-conn" id="cpm-nano-card">
               <summary><span class="cpm-title">NanoGPT</span><span class="cpm-conn-state cpm-nano-state"></span></summary>
               <label class="cpm-line"><span>막대에 같이 보이기</span><input type="checkbox" id="cpm-nano-on" class="cpm-switch"></label>
@@ -494,28 +511,24 @@
               <div class="cpm-hint">미리 충전해 둔 잔액을 보여줘요 · 키는 이 기기 브라우저에만 저장되고 DeepSeek으로만 보내져요</div>
             </details>
 
-            <details class="cpm-card cpm-conn">
-              <summary><span class="cpm-title">연결</span><span class="cpm-conn-state"></span></summary>
-              <div class="cpm-field"><span>API 키</span><input id="cpm-key" type="password" autocomplete="off" placeholder="gho_..."></div>
-              <div class="cpm-field"><span>서버 주소</span><input id="cpm-relay" type="text" placeholder="https://…/v1"></div>
-              <div class="cpm-hint">키는 이 기기 브라우저에만 저장되고, 위 서버 주소로만 보내져요</div>
-            </details>
           </div>
         </div>`;
         host.appendChild(el);
         const $ = (id) => el.querySelector('#' + id);
         const paintConn = () => {
             const ok = !!getKey() && !!s.relay;
-            const st = el.querySelector('.cpm-conn-state');
-            st.textContent = ok ? '연결됨' : '설정 필요';
+            const st = el.querySelector('.cpm-main-state');
+            st.textContent = s.mainOn === false ? '꺼짐' : ok ? '연결됨' : '설정 필요';
             st.classList.toggle('ok', ok);
         };
         $('cpm-enabled').checked = !!s.enabled;
         $('cpm-key').value = getKey();
         $('cpm-relay').value = s.relay;
         $('cpm-every').value = s.everyMin;
-        if (!getKey() || !s.relay) el.querySelector('.cpm-conn:not(#cpm-nano-card):not(#cpm-ds-card)').open = true;
+        if (!getKey() || !s.relay) el.querySelector('#cpm-main-card').open = true;
         paintConn();
+        $('cpm-main-on').checked = s.mainOn !== false;
+        $('cpm-main-on').addEventListener('change', (e) => { s.mainOn = e.target.checked; save(); paintConn(); render(); refresh(true); });
         const paintNano = () => {
             const st = el.querySelector('.cpm-nano-state');
             const ok = nanoReady();
