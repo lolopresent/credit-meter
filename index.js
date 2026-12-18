@@ -9,6 +9,8 @@
         cacheGuard: true,
         nanoOn: true,
         nanoWarn: 2,
+        dsOn: true,
+        dsWarn: 2,
     };
     const EFFORTS = [
         ['off', 'none'],
@@ -21,6 +23,7 @@
     let state = { last: null, error: '', loading: false, at: 0 };
     let nano = { usd: null, sub: null, error: '', loading: false, at: 0 };
     const nanoHas = () => nano.sub != null || nano.usd != null;
+    let ds = { bal: null, cur: '', avail: true, error: '', loading: false, at: 0 };
     let timer = null;
     let afterMsgTimer = null;
 
@@ -51,6 +54,16 @@
         try { v ? localStorage.setItem(NANO_STORE, v) : localStorage.removeItem(NANO_STORE); } catch { /* storage blocked */ }
     }
     const nanoReady = () => settings().nanoOn !== false && !!getNanoKey();
+    // DeepSeek API key: same rule, this device only.
+    const DS_STORE = 'credit_meter_ds_key';
+    function getDsKey() {
+        try { return localStorage.getItem(DS_STORE) || ''; } catch { return ''; }
+    }
+    function setDsKey(v) {
+        try { v ? localStorage.setItem(DS_STORE, v) : localStorage.removeItem(DS_STORE); } catch { /* storage blocked */ }
+    }
+    const dsReady = () => settings().dsOn !== false && !!getDsKey();
+    const money = (n, cur) => (cur === 'CNY' ? '¥' : '$') + Number(n).toFixed(2);
     const mainReady = () => !!getKey() && !!settings().relay;
     const usd = (n) => '$' + Number(n).toFixed(2);
 
@@ -79,9 +92,10 @@
             <span class="cpm-track"><span class="cpm-fill"></span></span>
             <span class="cpm-text">크레딧 확인 중…</span>
             <span class="cpm-dday" hidden></span>
-            <span class="cpm-nano" hidden title="NanoGPT"><span class="cpm-nano-tag">Nano</span><span class="cpm-nano-val"></span></span>`;
+            <span class="cpm-nano" hidden title="NanoGPT"><span class="cpm-nano-tag">Nano</span><span class="cpm-nano-val"></span></span>
+            <span class="cpm-nano cpm-ds" hidden title="DeepSeek"><span class="cpm-nano-tag">DS</span><span class="cpm-ds-val"></span></span>`;
         sendForm.parentElement.insertBefore(bar, sendForm);
-        bar.addEventListener('click', async () => { await Promise.all([refresh(true), refreshNano(true)]); showDetail(); });
+        bar.addEventListener('click', async () => { await Promise.all([refresh(true), refreshNano(true), refreshDs(true)]); showDetail(); });
         return bar;
     }
 
@@ -97,10 +111,11 @@
         bar.classList.remove('cpm-warn', 'cpm-low', 'cpm-err', 'cpm-loading', 'cpm-nano-only', 'cpm-nano-sub');
         if (state.loading) bar.classList.add('cpm-loading');
         renderNanoChip(bar);
+        renderDsChip(bar);
 
-        if (!mainReady() && nanoReady()) {
-            // NanoGPT only: a subscription gets the full bar; a pay-as-you-go balance just the chip.
-            const t = nano.sub ? tightest(nano.sub) : null;
+        if (!mainReady() && (nanoReady() || dsReady())) {
+            // No main meter: a NanoGPT subscription gets the full bar; balances just their chips.
+            const t = nanoReady() && nano.sub ? tightest(nano.sub) : null;
             if (!t) { bar.classList.add('cpm-nano-only'); return; }
             bar.classList.add('cpm-nano-sub');
             fill.style.width = t.left + '%';
@@ -156,6 +171,16 @@
         chip.classList.toggle('cpm-nano-err', !nanoHas() && !!nano.error);
         val.innerHTML = tight ? `${tight.short} ${tight.left.toFixed(0)}<small>%</small>`
             : nano.usd != null ? usd(nano.usd) : nano.error ? '!' : '…';
+    }
+
+    function renderDsChip(bar) {
+        const chip = bar.querySelector('.cpm-ds');
+        if (!chip) return;
+        if (!dsReady()) { chip.hidden = true; return; }
+        chip.hidden = false;
+        chip.classList.toggle('cpm-nano-low', ds.bal != null && (!ds.avail || ds.bal <= (Number(settings().dsWarn) || 0)));
+        chip.classList.toggle('cpm-nano-err', ds.bal == null && !!ds.error);
+        chip.querySelector('.cpm-ds-val').textContent = ds.bal != null ? money(ds.bal, ds.cur) : ds.error ? '!' : '…';
     }
 
     // 다음 구독 결제일 (매달 N일, 그 달에 N일이 없으면 마지막 날)
@@ -220,6 +245,14 @@
             if (!nanoHas()) lines.push(nano.error ? `오류: ${escapeHtml(nano.error)}` : '아직 못 받았어요');
             lines.push('');
         }
+        if (dsReady()) {
+            lines.push('<b>DeepSeek</b>');
+            if (ds.bal != null) {
+                lines.push(`잔액: <b>${money(ds.bal, ds.cur)}</b>`);
+                if (!ds.avail) lines.push('⚠️ 잔액이 모자라서 지금은 못 써요');
+            } else lines.push(ds.error ? `오류: ${escapeHtml(ds.error)}` : '아직 못 받았어요');
+            lines.push('');
+        }
         const ef = settings().effort;
         lines.push(`추론 강도: ${(EFFORTS.find(([v]) => v === ef) || [, ef])[1]}`);
         lines.push(`<small>마지막 확인 ${when}</small>`);
@@ -259,11 +292,11 @@
     const fmtTok = (n) => (n >= 1e6 ? (n / 1e6).toFixed(n >= 1e7 ? 0 : 1) + 'M' : n >= 1e4 ? Math.round(n / 1e3) + 'K' : fmt(n));
     // Subscription quotas, in the order to show them. Older accounts report daily/monthly, newer ones input tokens.
     const NANO_QUOTAS = [
-        ['dailyInputTokens', '오늘 (입력 토큰)', '오늘'],
-        ['weeklyInputTokens', '이번 주 (입력 토큰)', '이번 주'],
-        ['daily', '오늘', '오늘'],
-        ['monthly', '이번 달', '이번 달'],
-        ['tokens', '토큰', '토큰'],
+        ['dailyInputTokens', '오늘 (입력 토큰)', 'today'],
+        ['weeklyInputTokens', '이번 주 (입력 토큰)', 'week'],
+        ['daily', '오늘', 'today'],
+        ['monthly', '이번 달', 'month'],
+        ['tokens', '토큰', 'tokens'],
     ];
     function readSub(j) {
         if (!j || j.active === false || j.state === 'inactive') return null;
@@ -340,6 +373,31 @@
         }
     }
 
+    async function refreshDs(manual = false) {
+        if (!settings().enabled || !dsReady()) { render(); return; }
+        if (ds.loading) return;
+        if (!manual && Date.now() - ds.at < 20000) return;
+        ds.loading = true;
+        const prev = ds.bal;
+        try {
+            const r = await fetch('https://api.deepseek.com/user/balance', { headers: { authorization: `Bearer ${getDsKey()}`, accept: 'application/json' }, cache: 'no-store' });
+            const j = await r.json().catch(() => ({}));
+            if (!r.ok) throw new Error(j?.error?.message || j?.message || `HTTP ${r.status}`);
+            const infos = Array.isArray(j?.balance_infos) ? j.balance_infos : [];
+            const info = infos.find((x) => x?.currency === 'USD') || infos[0];
+            const n = Number(info?.total_balance);
+            if (!Number.isFinite(n)) throw new Error('잔액 숫자를 못 읽었어요');
+            ds.bal = n; ds.cur = String(info.currency || 'USD'); ds.avail = j.is_available !== false; ds.error = '';
+            const t = Number(settings().dsWarn) || 0;
+            if (prev != null && t > 0 && prev > t && n <= t) toastr?.warning?.(`DeepSeek 잔액이 ${money(t, ds.cur)} 아래로 내려갔어요`, '🪙 크레딧 미터');
+        } catch (e) {
+            ds.error = (e instanceof TypeError ? '브라우저가 직접 연결을 막았어요' : String(e.message || e)).slice(0, 120);
+            if (manual) toastr?.error?.(`DeepSeek: ${ds.error}`, '🪙 크레딧 미터');
+        } finally {
+            ds.loading = false; ds.at = Date.now(); render();
+        }
+    }
+
     function warnIfCrossed(prev, now, what = '크레딧이') {
         if (prev == null || now == null) return;
         for (const t of [25, 10]) {
@@ -350,7 +408,7 @@
     function schedule() {
         clearInterval(timer);
         const min = Math.max(1, Number(settings().everyMin) || 5);
-        timer = setInterval(() => { if (!document.hidden) { refresh(); refreshNano(); } }, min * 60000);
+        timer = setInterval(() => { if (!document.hidden) { refresh(); refreshNano(); refreshDs(); } }, min * 60000);
     }
 
     // ---------- 설정 화면 ----------
@@ -361,12 +419,14 @@
         if (!box) return;
         const u = state.last;
         const num = box.querySelector('.cpm-st-num'), sub = box.querySelector('.cpm-st-sub'), fill = box.querySelector('.cpm-st-fill');
-        if (!mainReady() && nanoReady()) {
-            const t = nano.sub ? tightest(nano.sub) : null;
+        if (!mainReady() && (nanoReady() || dsReady())) {
+            const t = nanoReady() && nano.sub ? tightest(nano.sub) : null;
             num.innerHTML = t ? `${t.left.toFixed(1)}<small>% 남음 · NanoGPT 구독 (${t.short})</small>`
-                : nano.usd != null ? `${usd(nano.usd)}<small>NanoGPT 남음</small>` : (nano.loading ? '확인 중…' : '—');
+                : nanoReady() && nano.usd != null ? `${usd(nano.usd)}<small>NanoGPT 남음</small>`
+                : dsReady() && ds.bal != null ? `${money(ds.bal, ds.cur)}<small>DeepSeek 남음</small>` : (nano.loading || ds.loading ? '확인 중…' : '—');
             if (t) fill.style.width = t.left + '%';
-            sub.textContent = nano.error || ''; if (!t) fill.style.width = '0%'; return;
+            sub.textContent = [nanoReady() && nano.error ? `Nano: ${nano.error}` : '', dsReady() && ds.error ? `DeepSeek: ${ds.error}` : ''].filter(Boolean).join(' · ');
+            if (!t) fill.style.width = '0%'; return;
         }
         if (!getKey() || !settings().relay) { num.textContent = '연결 전'; sub.textContent = '아래 연결에 키와 주소를 넣어 주세요'; fill.style.width = '0%'; return; }
         if (!u || !u.ok || u.percent == null) { num.textContent = state.loading ? '확인 중…' : '—'; sub.textContent = state.error || ''; fill.style.width = '0%'; return; }
@@ -426,6 +486,14 @@
               <div class="cpm-hint">구독 중이면 구독 남은 양(오늘·이번 주 중 더 적은 쪽)을, 아니면 충전 잔액을 보여줘요 · 구독은 25%·10% 아래에서 알림<br>키는 이 기기 브라우저에만 저장되고 NanoGPT로만 보내져요 · 위 연결을 비워 두면 NanoGPT만 보여요</div>
             </details>
 
+            <details class="cpm-card cpm-conn" id="cpm-ds-card">
+              <summary><span class="cpm-title">DeepSeek</span><span class="cpm-conn-state cpm-ds-state"></span></summary>
+              <label class="cpm-line"><span>막대에 같이 보이기</span><input type="checkbox" id="cpm-ds-on" class="cpm-switch"></label>
+              <label class="cpm-line"><span>잔액이 이 아래면 알림</span><span class="cpm-inline"><input id="cpm-ds-warn" type="number" min="0" step="0.5"></span></label>
+              <div class="cpm-field"><span>DeepSeek API 키</span><input id="cpm-ds-key" type="password" autocomplete="off" placeholder="sk-..."></div>
+              <div class="cpm-hint">미리 충전해 둔 잔액을 보여줘요 · 키는 이 기기 브라우저에만 저장되고 DeepSeek으로만 보내져요</div>
+            </details>
+
             <details class="cpm-card cpm-conn">
               <summary><span class="cpm-title">연결</span><span class="cpm-conn-state"></span></summary>
               <div class="cpm-field"><span>API 키</span><input id="cpm-key" type="password" autocomplete="off" placeholder="gho_..."></div>
@@ -446,7 +514,7 @@
         $('cpm-key').value = getKey();
         $('cpm-relay').value = s.relay;
         $('cpm-every').value = s.everyMin;
-        if (!getKey() || !s.relay) el.querySelector('.cpm-conn:not(#cpm-nano-card)').open = true;
+        if (!getKey() || !s.relay) el.querySelector('.cpm-conn:not(#cpm-nano-card):not(#cpm-ds-card)').open = true;
         paintConn();
         const paintNano = () => {
             const st = el.querySelector('.cpm-nano-state');
@@ -455,7 +523,19 @@
             st.textContent = !getNanoKey() ? '키 없음' : s.nanoOn === false ? '꺼짐' : t ? `구독 ${t.left.toFixed(0)}%` : nano.usd != null ? usd(nano.usd) : '연결됨';
             st.classList.toggle('ok', ok);
         };
-        paintNanoCard = paintNano;
+        const paintDs = () => {
+            const st = el.querySelector('.cpm-ds-state');
+            st.textContent = !getDsKey() ? '키 없음' : s.dsOn === false ? '꺼짐' : ds.bal != null ? money(ds.bal, ds.cur) : '연결됨';
+            st.classList.toggle('ok', dsReady());
+        };
+        paintNanoCard = () => { paintNano(); paintDs(); };
+        $('cpm-ds-on').checked = s.dsOn !== false;
+        $('cpm-ds-warn').value = s.dsWarn;
+        $('cpm-ds-key').value = getDsKey();
+        paintDs();
+        $('cpm-ds-on').addEventListener('change', (e) => { s.dsOn = e.target.checked; save(); paintDs(); render(); refreshDs(true); });
+        $('cpm-ds-warn').addEventListener('change', (e) => { const n = Math.max(0, Number(e.target.value) || 0); s.dsWarn = n; e.target.value = n; save(); render(); });
+        $('cpm-ds-key').addEventListener('change', (e) => { setDsKey(e.target.value.trim()); ds = { bal: null, cur: '', avail: true, error: '', loading: false, at: 0 }; paintDs(); render(); refreshDs(true); });
         $('cpm-nano-on').checked = s.nanoOn !== false;
         $('cpm-nano-warn').value = s.nanoWarn;
         $('cpm-nano-key').value = getNanoKey();
@@ -474,7 +554,7 @@
             e.target.value = s.subDay || '';
             save(); render();
         });
-        $('cpm-test').addEventListener('click', () => { refresh(true); refreshNano(true); });
+        $('cpm-test').addEventListener('click', () => { refresh(true); refreshNano(true); refreshDs(true); });
         const paintEffort = () => el.querySelectorAll('.cpm-seg-btn').forEach((b) => b.classList.toggle('active', b.dataset.v === s.effort));
         paintEffort();
         $('cpm-guard').checked = s.cacheGuard !== false;
@@ -553,10 +633,11 @@
         render();
         refresh(true);
         refreshNano(true);
+        refreshDs(true);
         schedule();
         const ev = c.eventSource, T = c.event_types || c.eventTypes;
         if (ev && T) {
-            const later = () => { clearTimeout(afterMsgTimer); afterMsgTimer = setTimeout(() => { refresh(true); refreshNano(true); }, 4000); };
+            const later = () => { clearTimeout(afterMsgTimer); afterMsgTimer = setTimeout(() => { refresh(true); refreshNano(true); refreshDs(true); }, 4000); };
             ev.on(T.MESSAGE_RECEIVED, later);
             ev.on(T.CHAT_CHANGED, () => setTimeout(render, 300));
             if (T.CHAT_COMPLETION_SETTINGS_READY) {
@@ -564,7 +645,7 @@
                 ev.on(T.CHAT_COMPLETION_SETTINGS_READY, guardCache);
             }
         }
-        document.addEventListener('visibilitychange', () => { if (!document.hidden) { refresh(); refreshNano(); } });
+        document.addEventListener('visibilitychange', () => { if (!document.hidden) { refresh(); refreshNano(); refreshDs(); } });
         // 다른 확장이 입력창 주변을 다시 그려도 막대가 사라지지 않게
         new MutationObserver(() => { if (settings().enabled && !document.getElementById('cpm-bar')) render(); })
             .observe(document.body, { childList: true, subtree: false });
