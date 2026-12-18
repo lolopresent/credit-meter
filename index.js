@@ -90,17 +90,36 @@
         bar.title = '눌러서 자세히 보기';
         bar.innerHTML = `
             <span class="cpm-ico">🪙</span>
+            <span class="cpm-src" hidden></span>
             <span class="cpm-track"><span class="cpm-fill"></span></span>
             <span class="cpm-text">크레딧 확인 중…</span>
-            <span class="cpm-dday" hidden></span>
-            <span class="cpm-nano" hidden title="NanoGPT"><span class="cpm-nano-tag">Nano</span><span class="cpm-nano-val"></span></span>
-            <span class="cpm-nano cpm-ds" hidden title="DeepSeek"><span class="cpm-nano-tag">DS</span><span class="cpm-ds-val"></span></span>`;
+            <span class="cpm-dday" hidden></span>`;
         sendForm.parentElement.insertBefore(bar, sendForm);
+        bar.querySelector('.cpm-src').addEventListener('click', (e) => {
+            // Several sources on: tapping the name shows the next one.
+            const list = shownSources();
+            if (list.length < 2) return;
+            e.stopPropagation();
+            const s = settings();
+            const i = list.indexOf(currentSource(list));
+            s.show = list[(i + 1) % list.length];
+            save(); render();
+        });
         bar.addEventListener('click', async () => { await Promise.all([refresh(true), refreshNano(true), refreshDs(true)]); showDetail(); });
         return bar;
     }
 
     function render() { renderBar(); paintStatus(); }
+    const SOURCES = { main: '기본', nano: 'Nano', ds: 'DeepSeek' };
+    function shownSources() {
+        const out = [];
+        if (mainReady()) out.push('main');
+        if (nanoReady()) out.push('nano');
+        if (dsReady()) out.push('ds');
+        return out;
+    }
+    const currentSource = (list) => (list.includes(settings().show) ? settings().show : list[0]);
+
     function renderBar() {
         const s = settings();
         let bar = document.getElementById('cpm-bar');
@@ -109,86 +128,69 @@
         if (!bar) return;
         const text = bar.querySelector('.cpm-text');
         const fill = bar.querySelector('.cpm-fill');
-        bar.classList.remove('cpm-warn', 'cpm-low', 'cpm-err', 'cpm-loading', 'cpm-nano-only', 'cpm-nano-sub');
-        if (state.loading) bar.classList.add('cpm-loading');
-        renderNanoChip(bar);
-        renderDsChip(bar);
+        const src = bar.querySelector('.cpm-src');
+        const badge = bar.querySelector('.cpm-dday');
+        bar.classList.remove('cpm-warn', 'cpm-low', 'cpm-err', 'cpm-loading', 'cpm-bal');
+        badge.hidden = true;
+        const fail = (msg) => { text.textContent = msg; fill.style.width = '0%'; bar.classList.add('cpm-err'); };
+        const level = (pct) => { if (pct <= 10) bar.classList.add('cpm-low'); else if (pct <= 25) bar.classList.add('cpm-warn'); };
 
-        if (!mainReady() && (nanoReady() || dsReady())) {
-            // No main meter: a NanoGPT subscription gets the full bar; balances just their chips.
-            const t = nanoReady() && nano.sub ? tightest(nano.sub) : null;
-            if (!t) { bar.classList.add('cpm-nano-only'); return; }
-            bar.classList.add('cpm-nano-sub');
-            fill.style.width = t.left + '%';
-            text.innerHTML = `${t.left.toFixed(1)}<small>%</small>`;
-            if (t.left <= 10) bar.classList.add('cpm-low'); else if (t.left <= 25) bar.classList.add('cpm-warn');
-            bar.querySelector('.cpm-nano-val').textContent = t.short;
-            bar.querySelector('.cpm-dday').hidden = true;
-            return;
+        const list = shownSources();
+        const cur = list.length ? currentSource(list) : null;
+        // Name tag: only needed when it is not the usual meter, or when there is more than one to flip through.
+        src.hidden = !cur || (cur === 'main' && list.length < 2);
+        if (cur) {
+            src.textContent = SOURCES[cur];
+            src.classList.toggle('cpm-src-flip', list.length > 1);
+            src.title = list.length > 1 ? '눌러서 다른 항목 보기' : '';
         }
-        if (s.mainOn === false) {
-            // Main meter switched off and nothing else on: keep a quiet hint instead of an empty bar.
-            text.textContent = '보일 항목이 꺼져 있어요';
-            fill.style.width = '0%';
-            bar.classList.add('cpm-err');
-            return;
+
+        if (!cur) {
+            if (s.mainOn !== false && (!getKey() || !s.relay)) return fail('확장 설정에서 서버 주소와 API 키를 넣어 주세요');
+            return fail('보일 항목이 다 꺼져 있어요');
         }
-        if (!getKey() || !s.relay) {
-            text.textContent = '확장 설정에서 서버 주소와 API 키를 넣어 주세요';
-            fill.style.width = '0%';
-            bar.classList.add('cpm-err');
-            return;
+
+        if (cur === 'nano') {
+            if (nano.loading && !nanoHas()) bar.classList.add('cpm-loading');
+            const t = nano.sub ? tightest(nano.sub) : null;
+            if (t) {
+                fill.style.width = t.left + '%';
+                text.innerHTML = `${t.left.toFixed(1)}<small>% ${t.short}</small>`;
+                return level(t.left);
+            }
+            if (nano.usd != null) {
+                bar.classList.add('cpm-bal');
+                text.textContent = usd(nano.usd);
+                if (nano.usd <= (Number(s.nanoWarn) || 0)) bar.classList.add('cpm-low');
+                return;
+            }
+            return fail(nano.error || '확인 중…');
         }
-        if (state.error && !state.last) {
-            text.textContent = state.error;
-            fill.style.width = '0%';
-            bar.classList.add('cpm-err');
-            return;
+
+        if (cur === 'ds') {
+            if (ds.bal != null) {
+                bar.classList.add('cpm-bal');
+                text.textContent = money(ds.bal, ds.cur);
+                if (!ds.avail || ds.bal <= (Number(s.dsWarn) || 0)) bar.classList.add('cpm-low');
+                return;
+            }
+            return fail(ds.error || '확인 중…');
         }
+
+        if (state.loading) bar.classList.add('cpm-loading');
+        if (state.error && !state.last) return fail(state.error);
         const u = state.last;
         if (!u) return;
-        if (!u.ok || u.percent == null) {
-            text.textContent = '못 읽었어요 (눌러서 자세히)';
-            fill.style.width = '0%';
-            bar.classList.add('cpm-err');
-            return;
-        }
+        if (!u.ok || u.percent == null) return fail('못 읽었어요 (눌러서 자세히)');
         const pct = Math.max(0, Math.min(100, u.percent));
         fill.style.width = pct + '%';
-        if (pct <= 10) bar.classList.add('cpm-low');
-        else if (pct <= 25) bar.classList.add('cpm-warn');
+        level(pct);
         const bill = nextBilling(s.subDay);
         const dd = bill ? dday(bill) : '';
-        const badge = bar.querySelector('.cpm-dday');
         badge.textContent = dd;
         badge.hidden = !dd;
         badge.classList.toggle('cpm-dday-soon', /^D-(DAY|[1-3])$/.test(dd));
         text.innerHTML = `${pct.toFixed(1)}<small>%</small>`;
-    }
-
-    function renderNanoChip(bar) {
-        const chip = bar.querySelector('.cpm-nano');
-        if (!chip) return;
-        if (!nanoReady()) { chip.hidden = true; return; }
-        chip.hidden = false;
-        const val = chip.querySelector('.cpm-nano-val');
-        const tight = nano.sub ? tightest(nano.sub) : null;
-        const low = tight ? tight.left <= 10 : nano.usd != null && nano.usd <= (Number(settings().nanoWarn) || 0);
-        chip.classList.toggle('cpm-nano-low', low);
-        chip.classList.toggle('cpm-nano-warn', !!tight && !low && tight.left <= 25);
-        chip.classList.toggle('cpm-nano-err', !nanoHas() && !!nano.error);
-        val.innerHTML = tight ? `${tight.short} ${tight.left.toFixed(0)}<small>%</small>`
-            : nano.usd != null ? usd(nano.usd) : nano.error ? '!' : '…';
-    }
-
-    function renderDsChip(bar) {
-        const chip = bar.querySelector('.cpm-ds');
-        if (!chip) return;
-        if (!dsReady()) { chip.hidden = true; return; }
-        chip.hidden = false;
-        chip.classList.toggle('cpm-nano-low', ds.bal != null && (!ds.avail || ds.bal <= (Number(settings().dsWarn) || 0)));
-        chip.classList.toggle('cpm-nano-err', ds.bal == null && !!ds.error);
-        chip.querySelector('.cpm-ds-val').textContent = ds.bal != null ? money(ds.bal, ds.cur) : ds.error ? '!' : '…';
     }
 
     // 다음 구독 결제일 (매달 N일, 그 달에 N일이 없으면 마지막 날)
@@ -436,7 +438,7 @@
             sub.textContent = [nanoReady() && nano.error ? `Nano: ${nano.error}` : '', dsReady() && ds.error ? `DeepSeek: ${ds.error}` : ''].filter(Boolean).join(' · ');
             if (!t) fill.style.width = '0%'; return;
         }
-        if (settings().mainOn === false) { num.textContent = '꺼짐'; sub.textContent = '켜 둔 항목이 없어요'; fill.style.width = '0%'; return; }
+        if (!shownSources().length && settings().mainOn === false) { num.textContent = '꺼짐'; sub.textContent = '켜 둔 항목이 없어요'; fill.style.width = '0%'; return; }
         if (!getKey() || !settings().relay) { num.textContent = '연결 전'; sub.textContent = '아래 연결에 키와 주소를 넣어 주세요'; fill.style.width = '0%'; return; }
         if (!u || !u.ok || u.percent == null) { num.textContent = state.loading ? '확인 중…' : '—'; sub.textContent = state.error || ''; fill.style.width = '0%'; return; }
         const pct = Math.max(0, Math.min(100, u.percent));
@@ -471,6 +473,14 @@
             </div>
 
             <div class="cpm-card">
+              <div class="cpm-title">막대에 보일 항목</div>
+              <label class="cpm-line"><span>기본 크레딧</span><input type="checkbox" id="cpm-main-on" class="cpm-switch"></label>
+              <label class="cpm-line"><span>NanoGPT</span><input type="checkbox" id="cpm-nano-on" class="cpm-switch"></label>
+              <label class="cpm-line"><span>DeepSeek</span><input type="checkbox" id="cpm-ds-on" class="cpm-switch"></label>
+              <div class="cpm-hint">여러 개 켜 두면 막대 왼쪽 이름표를 눌러서 하나씩 넘겨 봐요 · 키는 아래 칸에서 넣어요</div>
+            </div>
+
+            <div class="cpm-card">
               <label class="cpm-line"><span>입력창 위에 막대 보이기</span><input type="checkbox" id="cpm-enabled" class="cpm-switch"></label>
               <label class="cpm-line"><span>구독 결제일</span><span class="cpm-inline">매달 <input id="cpm-subday" type="number" min="1" max="31" placeholder="16"> 일</span></label>
               <label class="cpm-line"><span>자동 새로고침</span><span class="cpm-inline"><input id="cpm-every" type="number" min="1" max="60"> 분</span></label>
@@ -489,7 +499,6 @@
 
             <details class="cpm-card cpm-conn" id="cpm-main-card">
               <summary><span class="cpm-title">기본 크레딧</span><span class="cpm-conn-state cpm-main-state"></span></summary>
-              <label class="cpm-line"><span>막대에 보이기</span><input type="checkbox" id="cpm-main-on" class="cpm-switch"></label>
               <div class="cpm-field"><span>API 키</span><input id="cpm-key" type="password" autocomplete="off" placeholder="gho_..."></div>
               <div class="cpm-field"><span>서버 주소</span><input id="cpm-relay" type="text" placeholder="https://…/v1"></div>
               <div class="cpm-hint">키는 이 기기 브라우저에만 저장되고, 위 서버 주소로만 보내져요</div>
@@ -497,15 +506,13 @@
 
             <details class="cpm-card cpm-conn" id="cpm-nano-card">
               <summary><span class="cpm-title">NanoGPT</span><span class="cpm-conn-state cpm-nano-state"></span></summary>
-              <label class="cpm-line"><span>막대에 같이 보이기</span><input type="checkbox" id="cpm-nano-on" class="cpm-switch"></label>
               <label class="cpm-line"><span>잔액이 이 아래면 알림</span><span class="cpm-inline">$ <input id="cpm-nano-warn" type="number" min="0" step="0.5"></span></label>
               <div class="cpm-field"><span>NanoGPT API 키</span><input id="cpm-nano-key" type="password" autocomplete="off" placeholder="sk-nano-..."></div>
-              <div class="cpm-hint">구독 중이면 구독 남은 양(오늘·이번 주 중 더 적은 쪽)을, 아니면 충전 잔액을 보여줘요 · 구독은 25%·10% 아래에서 알림<br>키는 이 기기 브라우저에만 저장되고 NanoGPT로만 보내져요 · 위 연결을 비워 두면 NanoGPT만 보여요</div>
+              <div class="cpm-hint">구독 중이면 남은 양(today·week 중 더 적은 쪽), 아니면 충전 잔액을 보여줘요<br>키는 이 기기 브라우저에만 저장되고 NanoGPT로만 보내져요</div>
             </details>
 
             <details class="cpm-card cpm-conn" id="cpm-ds-card">
               <summary><span class="cpm-title">DeepSeek</span><span class="cpm-conn-state cpm-ds-state"></span></summary>
-              <label class="cpm-line"><span>막대에 같이 보이기</span><input type="checkbox" id="cpm-ds-on" class="cpm-switch"></label>
               <label class="cpm-line"><span>잔액이 이 아래면 알림</span><span class="cpm-inline"><input id="cpm-ds-warn" type="number" min="0" step="0.5"></span></label>
               <div class="cpm-field"><span>DeepSeek API 키</span><input id="cpm-ds-key" type="password" autocomplete="off" placeholder="sk-..."></div>
               <div class="cpm-hint">미리 충전해 둔 잔액을 보여줘요 · 키는 이 기기 브라우저에만 저장되고 DeepSeek으로만 보내져요</div>
@@ -528,7 +535,7 @@
         if (!getKey() || !s.relay) el.querySelector('#cpm-main-card').open = true;
         paintConn();
         $('cpm-main-on').checked = s.mainOn !== false;
-        $('cpm-main-on').addEventListener('change', (e) => { s.mainOn = e.target.checked; save(); paintConn(); render(); refresh(true); });
+        $('cpm-main-on').addEventListener('change', (e) => { s.mainOn = e.target.checked; save(); paintConn(); render(); refresh(true); paintStatus(); });
         const paintNano = () => {
             const st = el.querySelector('.cpm-nano-state');
             const ok = nanoReady();

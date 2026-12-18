@@ -151,48 +151,24 @@
 #cpm-settings .cpm-conn-state.ok { background: var(--cpm-dark); color: #fff; }
 #cpm-settings .cpm-field { display: flex; flex-direction: column; gap: 3px; margin-top: 8px; font-size: .85em; color: var(--cpm-sub); }
 
-/* ---------- NanoGPT 잔액 칩 ---------- */
-#cpm-bar .cpm-nano {
+/* ---------- 항목 이름표 (NanoGPT · DeepSeek) ---------- */
+#cpm-bar .cpm-src {
     flex: none;
-    display: inline-flex;
-    align-items: center;
-    gap: 5px;
-    padding: 1px 8px 1px 3px;
-    font-size: 0.78em;
+    padding: 1px 8px;
+    font-size: 0.75em;
     font-weight: 700;
     line-height: 1.6;
     border-radius: 9px;
-    color: var(--cpm-ink);
-    background: var(--cpm-glass-strong);
-    border: 1px solid var(--cpm-line);
-    font-variant-numeric: tabular-nums;
-    white-space: nowrap;
-}
-#cpm-bar .cpm-nano[hidden] { display: none; }
-#cpm-bar .cpm-nano-tag {
-    padding: 0 6px;
-    border-radius: 7px;
-    font-size: .82em;
-    font-weight: 700;
     color: #fff;
     background: var(--cpm-dark);
+    white-space: nowrap;
 }
-#cpm-bar .cpm-nano.cpm-nano-low { color: #c25555; border-color: rgba(194, 85, 85, .35); }
-#cpm-bar .cpm-nano.cpm-nano-low .cpm-nano-tag { background: #c25555; }
-#cpm-bar .cpm-nano.cpm-nano-err .cpm-nano-val { opacity: .55; }
-#cpm-bar.cpm-err .cpm-nano { margin-left: auto; }
-/* NanoGPT만 쓸 때: 퍼센트 막대 없이 잔액만 */
-#cpm-bar.cpm-nano-only .cpm-track,
-#cpm-bar.cpm-nano-only .cpm-text,
-#cpm-bar.cpm-nano-only .cpm-dday { display: none; }
-#cpm-bar.cpm-nano-only { justify-content: flex-start; }
-#cpm-settings #cpm-nano-card .cpm-line { margin-top: 8px; }
-#cpm-bar .cpm-nano-val small { font-size: .78em; opacity: .6; margin-left: 1px; }
-#cpm-bar .cpm-nano.cpm-nano-warn { color: #b07a45; }
-#cpm-bar .cpm-nano.cpm-nano-warn .cpm-nano-tag { background: #c99563; }
-/* NanoGPT 구독만 쓸 때: 칩은 이름표, 막대가 남은 양 */
-#cpm-bar.cpm-nano-sub .cpm-nano:not(.cpm-ds) { order: -1; }
-#cpm-bar.cpm-nano-sub .cpm-nano-low, #cpm-bar.cpm-nano-sub .cpm-nano-warn { color: var(--cpm-ink); border-color: var(--cpm-line); }
-/* 칩이 여럿이면 간격을 조금 좁혀서 막대 자리를 남김 */
-#cpm-bar:has(.cpm-ds:not([hidden])) { gap: 6px; }
-#cpm-bar .cpm-track { min-width: 48px; }
+#cpm-bar .cpm-src[hidden] { display: none; }
+/* 여러 개 켜 두면 눌러서 넘기는 이름표: 작은 넘김 표시 */
+#cpm-bar .cpm-src.cpm-src-flip::after { content: ' ⇄'; font-weight: 400; opacity: .7; }
+#cpm-bar .cpm-src.cpm-src-flip:active { transform: scale(.94); }
+#cpm-bar .cpm-text small { white-space: nowrap; }
+/* 잔액(최대치 없음): 막대 없이 금액만 */
+#cpm-bar.cpm-bal .cpm-track { display: none; }
+#cpm-bar.cpm-bal .cpm-text { flex: 1 1 auto; text-align: right; }
+#cpm-settings .cpm-card > .cpm-title + .cpm-line { border-top: 0; }
