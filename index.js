@@ -11,6 +11,7 @@
         mainName: '',
         look: 'box',
         boxPos: null,
+        boxOpacity: 92,
         expanded: false,
         nanoOn: true,
         nanoWarn: 2,
@@ -160,15 +161,13 @@
         return bar;
     }
 
-    let model = '';
     function ensureBox() {
         let box = document.getElementById('cpm-box');
         if (box) return box;
         box = document.createElement('div');
         box.id = 'cpm-box';
-        box.innerHTML = '<div class="cpm-box-num"></div><div class="cpm-box-model"></div>';
         document.body.appendChild(box);
-        tapper(box, () => { if (box.dataset.dragged) return; if (!flipSource()) openDetail(); }, () => { if (!box.dataset.dragged) openDetail(); });
+        box.addEventListener('click', () => { if (!box.dataset.dragged) openDetail(); });
         dragBox(box);
         return box;
     }
@@ -254,13 +253,15 @@
         const list = shownSources();
         if (!s.enabled || s.look !== 'box' || !list.length) { box?.remove(); return; }
         box = ensureBox();
+        box.style.setProperty('--cpm-box-opacity', String(Math.min(100, Math.max(20, Number(s.boxOpacity) || 92)) / 100));
         placeBox();
-        const r = rowState(currentSource(list));
-        box.className = [r.err ? 'cpm-err' : '', r.level ? 'cpm-' + r.level : ''].filter(Boolean).join(' ');
-        box.querySelector('.cpm-box-num').innerHTML = r.num;
-        const m = box.querySelector('.cpm-box-model');
-        m.textContent = model;
-        m.hidden = !model;
+        // Every switched-on service, one line each: name, then what is left.
+        const full = { main: mainName(), nano: 'NanoGPT', ds: 'DeepSeek' };
+        box.innerHTML = list.map((k) => {
+            const r = rowState(k);
+            const cls = ['cpm-box-row', r.err ? 'cpm-err' : '', r.level ? 'cpm-' + r.level : ''].filter(Boolean).join(' ');
+            return `<div class="${cls}"><span class="cpm-box-name">${escapeHtml(full[k])}</span><span class="cpm-box-num">${r.num}</span></div>`;
+        }).join('');
     }
 
     // 다음 구독 결제일 (매달 N일, 그 달에 N일이 없으면 마지막 날)
@@ -549,6 +550,7 @@
               <div class="cpm-title cpm-title-gap">보는 방식</div>
               <div id="cpm-look" class="cpm-seg cpm-seg-2"><div class="cpm-seg-btn" data-v="bar">입력창 위 막대</div><div class="cpm-seg-btn" data-v="box">오른쪽 위 작은 네모</div></div>
               <div class="cpm-hint cpm-look-hint"></div>
+              <label class="cpm-line cpm-box-only"><span>네모 불투명도</span><span class="cpm-range"><input id="cpm-opacity" type="range" min="20" max="100" step="5"><output id="cpm-opacity-out"></output></span></label>
             </div>
 
             <div class="cpm-card">
@@ -619,11 +621,16 @@
         $('cpm-main-name').addEventListener('change', (e) => { s.mainName = e.target.value.trim(); save(); paintName(); render(); });
         const paintLook = () => {
             el.querySelectorAll('#cpm-look .cpm-seg-btn').forEach((b) => b.classList.toggle('active', b.dataset.v === s.look));
+            el.querySelectorAll('.cpm-box-only').forEach((x) => { x.style.display = s.look === 'box' ? '' : 'none'; });
             el.querySelector('.cpm-look-hint').innerHTML = s.look === 'box'
-                ? '숫자와 지금 쓰는 모델만 작게 보여요 · 누르면 다음 항목, 두 번 누르면 자세히<br>끌어서 옮길 수 있어요 <span class="cpm-link" id="cpm-box-reset">원래 자리로</span>'
+                ? '켜 둔 서비스마다 남은 양을 한 줄씩 작게 보여요 · 누르면 자세히<br>끌어서 옮길 수 있어요 <span class="cpm-link" id="cpm-box-reset">원래 자리로</span>'
                 : '누르면 자세히 · 두 번 누르면 켜 둔 항목을 한 줄씩 전부 보기<br>여러 개 켜 두면 왼쪽 이름표를 눌러 하나씩 넘겨요';
         };
         paintLook();
+        const op = $('cpm-opacity'), opOut = $('cpm-opacity-out');
+        op.value = s.boxOpacity ?? 92; opOut.textContent = op.value + '%';
+        op.addEventListener('input', () => { s.boxOpacity = Number(op.value); opOut.textContent = op.value + '%'; renderBox(); });
+        op.addEventListener('change', save);
         el.querySelector('.cpm-look-hint').addEventListener('click', (e) => {
             if (e.target.id !== 'cpm-box-reset') return;
             s.boxPos = null; save(); placeBox();
@@ -761,13 +768,11 @@
             ev.on(T.CHAT_CHANGED, () => setTimeout(render, 300));
             if (T.CHAT_COMPLETION_SETTINGS_READY) {
                 ev.on(T.CHAT_COMPLETION_SETTINGS_READY, applyEffort);
-                ev.on(T.CHAT_COMPLETION_SETTINGS_READY, (d) => { if (d?.model && d.model !== model) { model = String(d.model); renderBox(); } });
                 ev.on(T.CHAT_COMPLETION_SETTINGS_READY, guardCache);
             }
         }
         document.addEventListener('visibilitychange', () => { if (!document.hidden) { refresh(); refreshNano(); refreshDs(); } });
         // 다른 확장이 입력창 주변을 다시 그려도 막대가 사라지지 않게
-        try { model = String(c.getChatCompletionModel?.() || ''); } catch { /* unknown until the first request */ }
         window.addEventListener('resize', placeBox);
         new MutationObserver(() => { const s = settings(); if (s.enabled && s.look !== 'box' && !document.getElementById('cpm-bar')) render(); })
             .observe(document.body, { childList: true, subtree: false });

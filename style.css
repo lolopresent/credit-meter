@@ -95,37 +95,75 @@
 /* 잔액(최대치 없음): 막대 없이 금액만 */
 #cpm-bar .cpm-bal .cpm-track { visibility: hidden; }
 
-/* ---------- 오른쪽 위 작은 네모 ---------- */
+/* ---------- 오른쪽 위 작은 네모 ----------
+   종이 카드 느낌: 테마 색을 따라가고, 없으면 따뜻한 크림색 */
 #cpm-box {
+    --bx-paper: var(--SmartThemeBlurTintColor, rgba(250, 247, 241, 1));
+    --bx-ink: var(--SmartThemeBodyColor, #2b2a27);
+    --bx-edge: var(--SmartThemeBorderColor, rgba(70, 58, 44, .22));
     position: fixed;
     right: 52px;
     top: 56px;
-    touch-action: none;
     z-index: 3000;
-    min-width: 58px;
-    padding: 5px 9px 6px;
-    border-radius: 12px;
-    background: rgba(255, 255, 255, .72);
-    border: 1px solid rgba(255, 255, 255, .9);
-    box-shadow: 0 4px 16px rgba(40, 45, 60, .12), inset 0 1px 0 rgba(255, 255, 255, .9);
-    -webkit-backdrop-filter: blur(14px) saturate(1.4);
-    backdrop-filter: blur(14px) saturate(1.4);
-    color: #3a3d44;
-    text-align: right;
+    min-width: 116px;
+    padding: 5px 10px 5px 12px;
+    border-radius: 10px;
+    background: var(--bx-paper);
+    border: 1px solid var(--bx-edge);
+    box-shadow: 0 1px 0 rgba(255, 255, 255, .6) inset, 0 6px 18px rgba(40, 32, 22, .12);
+    -webkit-backdrop-filter: blur(10px);
+    backdrop-filter: blur(10px);
+    color: var(--bx-ink);
+    opacity: var(--cpm-box-opacity, .92);
     cursor: pointer;
     user-select: none;
     -webkit-user-select: none;
     -webkit-tap-highlight-color: transparent;
+    touch-action: none;
+    transition: opacity .2s ease, transform .12s ease;
+}
+#cpm-box:active { transform: scale(.97); opacity: 1; }
+/* 줄마다 왼쪽 세로 선: 테마의 「| 이름」 장식과 같은 결, 남은 양에 따라 색이 바뀜 */
+#cpm-box .cpm-box-row {
+    --bx-accent: #8b7358;
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 3px 0 3px 8px;
+    border-left: 3px solid var(--bx-accent);
     line-height: 1.15;
 }
-#cpm-box .cpm-box-num { font-size: 15px; font-weight: 800; font-variant-numeric: tabular-nums; white-space: nowrap; }
-#cpm-box .cpm-box-num small { font-size: .7em; font-weight: 600; opacity: .6; margin-left: 1px; }
-#cpm-box .cpm-box-model { margin-top: 2px; font-size: 10px; font-weight: 600; opacity: .55; max-width: 110px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-#cpm-box .cpm-box-model[hidden] { display: none; }
-#cpm-box.cpm-warn .cpm-box-num { color: #b07a45; }
-#cpm-box.cpm-low .cpm-box-num { color: #c25555; }
-#cpm-box.cpm-err .cpm-box-num { opacity: .5; }
-#cpm-box:active { transform: scale(.96); }
+#cpm-box .cpm-box-row + .cpm-box-row { margin-top: 4px; }
+#cpm-box .cpm-box-name {
+    font-family: -apple-system, 'Noto Sans KR', sans-serif;
+    font-size: 9.5px;
+    font-weight: 700;
+    letter-spacing: .07em;
+    text-transform: uppercase;
+    opacity: .55;
+    white-space: nowrap;
+}
+#cpm-box .cpm-box-num {
+    font-family: 'Noto Serif KR', 'Nanum Myeongjo', 'Batang', Georgia, serif;
+    font-size: 15px;
+    font-weight: 700;
+    letter-spacing: -.01em;
+    font-variant-numeric: tabular-nums lining-nums;
+    white-space: nowrap;
+}
+#cpm-box .cpm-box-num small {
+    font-family: -apple-system, 'Noto Sans KR', sans-serif;
+    font-size: .6em;
+    font-weight: 600;
+    opacity: .55;
+    margin-left: 2px;
+}
+#cpm-box .cpm-warn { --bx-accent: #c99563; }
+#cpm-box .cpm-warn .cpm-box-num { color: #a36f3c; }
+#cpm-box .cpm-low { --bx-accent: #c25555; }
+#cpm-box .cpm-low .cpm-box-num { color: #b04848; }
+#cpm-box .cpm-err .cpm-box-num { opacity: .45; }
 
 /* ---------- 설정 패널 ---------- */
 #cpm-settings .inline-drawer-content { padding-top: 6px; }
@@ -208,3 +246,6 @@
 #cpm-settings .cpm-seg.cpm-seg-2 { grid-template-columns: 1fr 1fr; }
 #cpm-bar .cpm-dday.cpm-dday-pad { visibility: hidden; }
 #cpm-settings .cpm-link { text-decoration: underline; cursor: pointer; color: var(--cpm-ink); }
+#cpm-settings .cpm-range { display: flex; align-items: center; gap: 10px; }
+#cpm-settings .cpm-range input[type=range] { flex: 1; accent-color: var(--cpm-dark); margin: 0; }
+#cpm-settings .cpm-range output { min-width: 40px; text-align: right; font-variant-numeric: tabular-nums; font-size: .85em; color: var(--cpm-sub); }
