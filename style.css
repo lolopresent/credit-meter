@@ -1,3 +1,6 @@
+/* 애플고딕이 없는 기기(안드로이드·윈도우)에서는 생김새가 가장 비슷한 Pretendard로 */
+@import url('https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css');
+
 /* 🪙 크레딧 미터 — 흰색 글래스모피즘 */
 #cpm-bar, #cpm-settings {
     --cpm-ink: #3a3d44;
@@ -7,8 +10,11 @@
     --cpm-edge: rgba(255, 255, 255, .85);
     --cpm-line: rgba(120, 125, 140, .18);
     --cpm-shadow: 0 6px 24px rgba(40, 45, 60, .08), inset 0 1px 0 rgba(255, 255, 255, .9);
-    --cpm-fillc: linear-gradient(90deg, #d9dde6, #9aa1b0);
+    --cpm-fillc: linear-gradient(90deg, #92a8d1, #f7cac9); /* 세레니티 → 로즈쿼츠 */
     --cpm-dark: #2f323a;
+}
+#cpm-bar, #cpm-box, #cpm-pop, #cpm-settings {
+    font-family: 'Apple SD Gothic Neo', 'AppleSDGothicNeo', AppleGothic, 'Pretendard Variable', Pretendard, -apple-system, sans-serif;
 }
 
 /* ---------- 입력창 위 막대 ---------- */
@@ -36,8 +42,10 @@
 #cpm-bar.cpm-open { padding-top: 4px; padding-bottom: 4px; }
 #cpm-bar.cpm-open .cpm-row { padding: 3px 0; }
 #cpm-bar.cpm-open .cpm-row + .cpm-row { border-top: 1px solid var(--cpm-line); }
-#cpm-bar.cpm-open .cpm-src { min-width: 62px; text-align: center; box-sizing: border-box; }
-#cpm-bar.cpm-open .cpm-text { min-width: 88px; text-align: left; }
+#cpm-bar.cpm-open .cpm-src { width: 78px; text-align: center; box-sizing: border-box; overflow: hidden; text-overflow: ellipsis; }
+#cpm-bar.cpm-open .cpm-text { width: 112px; }
+#cpm-bar.cpm-open .cpm-n { display: inline-block; min-width: 52px; text-align: right; }
+#cpm-bar.cpm-open .cpm-dday { width: 46px; box-sizing: border-box; text-align: center; }
 #cpm-bar .cpm-track {
     flex: 1 1 auto;
     min-width: 48px;
@@ -107,7 +115,6 @@
     --gl-warn: #b9783e;
     --gl-low: #c24f4f;
     color: var(--gl-ink);
-    font-family: -apple-system, 'Pretendard', 'Noto Sans KR', sans-serif;
 }
 #cpm-box {
     position: fixed;
@@ -116,7 +123,10 @@
     z-index: 3000;
     padding: 6px 10px;
     border-radius: 14px;
-    background: linear-gradient(135deg, rgba(255, 255, 255, .55), rgba(255, 255, 255, .22));
+    /* 유리 위에 세레니티·로즈쿼츠를 아주 연하게 */
+    background:
+        linear-gradient(135deg, rgba(146, 168, 209, .2), rgba(247, 202, 201, .22)),
+        linear-gradient(135deg, rgba(255, 255, 255, .55), rgba(255, 255, 255, .25));
     border: 1px solid var(--gl-edge);
     box-shadow: var(--gl-shadow);
     -webkit-backdrop-filter: blur(18px) saturate(1.7);
@@ -130,23 +140,24 @@
     transition: opacity .2s ease, transform .12s ease;
 }
 #cpm-box:active { transform: scale(.97); opacity: 1; }
-#cpm-box .cpm-box-row { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; line-height: 1.2; }
+#cpm-box .cpm-box-row {
+    display: grid;
+    grid-template-columns: 66px 52px 46px 30px; /* 이름 · 숫자 · 단위 · D-day: 줄마다 같은 폭 */
+    align-items: baseline;
+    line-height: 1.2;
+}
 #cpm-box .cpm-box-name { font-size: 9.5px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--gl-sub); white-space: nowrap; }
-#cpm-box .cpm-box-num { font-size: 14px; font-weight: 750; letter-spacing: -.01em; font-variant-numeric: tabular-nums; white-space: nowrap; }
-#cpm-box .cpm-box-num small { font-size: .62em; font-weight: 600; color: var(--gl-sub); margin-left: 1px; }
+#cpm-box .cpm-box-num { font-size: 14px; font-weight: 700; letter-spacing: -.01em; font-variant-numeric: tabular-nums; white-space: nowrap; text-align: right; }
+#cpm-box .cpm-box-unit { font-size: 9.5px; font-weight: 600; color: var(--gl-sub); white-space: nowrap; padding-left: 3px; }
+#cpm-box .cpm-box-dday { font-size: 9.5px; font-weight: 700; color: var(--gl-sub); text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+#cpm-box .cpm-box-dday:empty { visibility: hidden; }
 #cpm-box .cpm-warn .cpm-box-num { color: var(--gl-warn); }
 #cpm-box .cpm-low .cpm-box-num { color: var(--gl-low); }
 #cpm-box .cpm-err .cpm-box-num { opacity: .45; }
 /* 박스: 서비스마다 한 줄, 줄 사이 가는 선 */
-#cpm-box[data-look=box] { min-width: 120px; padding: 4px 11px; }
+#cpm-box[data-look=box] { padding: 4px 11px; }
 #cpm-box[data-look=box] .cpm-box-row { padding: 4px 0; }
 #cpm-box[data-look=box] .cpm-box-row + .cpm-box-row { border-top: 1px solid var(--gl-line); }
-/* 한 줄: 알약 모양에 나란히 */
-#cpm-box[data-look=line] { display: flex; align-items: center; padding: 4px 12px; border-radius: 999px; max-width: calc(100vw - 64px); box-sizing: border-box; overflow: hidden; }
-#cpm-box[data-look=line] .cpm-box-row { gap: 5px; }
-#cpm-box[data-look=line] .cpm-box-row + .cpm-box-row { margin-left: 8px; padding-left: 8px; border-left: 1px solid var(--gl-line); }
-#cpm-box[data-look=line] .cpm-box-name { font-size: 9px; }
-#cpm-box[data-look=line] .cpm-box-num { font-size: 13px; }
 
 /* ---------- 누르면 뜨는 작은 창 ---------- */
 #cpm-pop {
@@ -155,7 +166,9 @@
     box-sizing: border-box;
     padding: 12px;
     border-radius: 18px;
-    background: linear-gradient(160deg, rgba(255, 255, 255, .72), rgba(255, 255, 255, .46));
+    background:
+        linear-gradient(160deg, rgba(146, 168, 209, .14), rgba(247, 202, 201, .16)),
+        linear-gradient(160deg, rgba(255, 255, 255, .74), rgba(255, 255, 255, .5));
     border: 1px solid var(--gl-edge);
     box-shadow: 0 16px 44px rgba(30, 35, 50, .2), inset 0 1px 0 rgba(255, 255, 255, .9);
     -webkit-backdrop-filter: blur(24px) saturate(1.8);
@@ -193,7 +206,7 @@
 #cpm-pop .cpm-p-switch[aria-checked=true]::after { transform: translateX(16px); }
 #cpm-pop .cpm-p-switch:disabled { opacity: .35; cursor: default; }
 #cpm-pop .cpm-p-label { font-size: 11px; font-weight: 600; color: var(--gl-sub); margin: 12px 4px 6px; }
-#cpm-pop .cpm-p-seg { display: grid; grid-template-columns: repeat(3, 1fr); gap: 3px; padding: 3px; border-radius: 12px; background: rgba(90, 95, 110, .1); }
+#cpm-pop .cpm-p-seg { display: grid; grid-template-columns: 1fr 1fr; gap: 3px; padding: 3px; border-radius: 12px; background: rgba(90, 95, 110, .1); }
 #cpm-pop .cpm-p-seg button { border: 0; background: transparent; border-radius: 9px; padding: 7px 0; font-size: 12.5px; color: var(--gl-sub); cursor: pointer; }
 #cpm-pop .cpm-p-seg button[aria-pressed=true] { background: rgba(255, 255, 255, .9); color: var(--gl-ink); font-weight: 700; box-shadow: 0 2px 8px rgba(30, 35, 50, .1); }
 #cpm-pop .cpm-p-off-btn { display: block; width: 100%; margin-top: 10px; padding: 9px 0; border-radius: 12px; border: 1px solid rgba(194, 79, 79, .25); background: rgba(194, 79, 79, .08); color: var(--gl-low); font-size: 13px; font-weight: 600; cursor: pointer; }
@@ -277,7 +290,7 @@
 
 #cpm-settings .cpm-card > .cpm-title + .cpm-line { border-top: 0; }
 #cpm-settings .cpm-title-gap { margin-top: 10px; }
-#cpm-settings .cpm-seg.cpm-seg-3 { grid-template-columns: repeat(3, 1fr); }
+#cpm-settings .cpm-seg.cpm-seg-2 { grid-template-columns: 1fr 1fr; }
 #cpm-bar .cpm-dday.cpm-dday-pad { visibility: hidden; }
 #cpm-settings .cpm-link { text-decoration: underline; cursor: pointer; color: var(--cpm-ink); }
 #cpm-settings .cpm-range { display: flex; align-items: center; gap: 10px; }

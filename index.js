@@ -39,6 +39,7 @@
         const s = c.extensionSettings[NAME];
         for (const [k, v] of Object.entries(DEFAULTS)) if (s[k] === undefined) s[k] = v;
         if (!EFFORTS.some(([v]) => v === s.effort)) s.effort = 'low';
+        if (s.look !== 'bar') s.look = 'box'; // the old one-line pill folded into the box
         return s;
     }
     const save = () => ctx().saveSettingsDebounced();
@@ -105,26 +106,30 @@
     }
 
     // What one line shows for a source: { pct, html, num, level, err, dday, bal }
+    // What one line shows for a source. Number and unit stay separate so columns can line up.
     function rowState(k) {
         const s = settings();
         const lv = (p) => (p <= 10 ? 'low' : p <= 25 ? 'warn' : '');
+        const ok = (o) => ({ ...o, html: `<span class="cpm-n">${o.n}</span>${o.unit ? `<small>${o.unit}</small>` : ''}` });
+        const bad = (msg, mark) => ({ err: true, n: mark, unit: '', html: escapeHtml(msg) });
         if (k === 'nano') {
             const t = nano.sub ? tightest(nano.sub) : null;
-            if (t) return { pct: t.left, html: `${t.left.toFixed(1)}<small>% ${t.short}</small>`, num: `${t.left.toFixed(0)}<small>% ${t.short}</small>`, short: `${t.left.toFixed(0)}<small>%</small>`, level: lv(t.left) };
-            if (nano.usd != null) return { bal: true, html: usd(nano.usd), num: usd(nano.usd), level: nano.usd <= (Number(s.nanoWarn) || 0) ? 'low' : '' };
-            return { err: true, html: escapeHtml(nano.error || '확인 중…'), num: nano.error ? '!' : '…' };
+            const end = nano.sub?.end ? dday(nano.sub.end) : '';
+            if (t) return ok({ pct: t.left, n: t.left.toFixed(1), unit: `% ${t.short}`, level: lv(t.left), dday: end });
+            if (nano.usd != null) return ok({ bal: true, n: usd(nano.usd), unit: '', level: nano.usd <= (Number(s.nanoWarn) || 0) ? 'low' : '' });
+            return bad(nano.error || '확인 중…', nano.error ? '!' : '…');
         }
         if (k === 'ds') {
-            if (ds.bal != null) return { bal: true, html: money(ds.bal, ds.cur), num: money(ds.bal, ds.cur), level: !ds.avail || ds.bal <= (Number(s.dsWarn) || 0) ? 'low' : '' };
-            return { err: true, html: escapeHtml(ds.error || '확인 중…'), num: ds.error ? '!' : '…' };
+            if (ds.bal != null) return ok({ bal: true, n: money(ds.bal, ds.cur), unit: '', level: !ds.avail || ds.bal <= (Number(s.dsWarn) || 0) ? 'low' : '' });
+            return bad(ds.error || '확인 중…', ds.error ? '!' : '…');
         }
-        if (state.error && !state.last) return { err: true, html: escapeHtml(state.error), num: '!' };
+        if (state.error && !state.last) return bad(state.error, '!');
         const u = state.last;
-        if (!u) return { err: true, html: '확인 중…', num: '…' };
-        if (!u.ok || u.percent == null) return { err: true, html: '못 읽었어요 (눌러서 자세히)', num: '!' };
+        if (!u) return bad('확인 중…', '…');
+        if (!u.ok || u.percent == null) return bad('못 읽었어요 (눌러서 자세히)', '!');
         const pct = Math.max(0, Math.min(100, u.percent));
         const bill = nextBilling(s.subDay);
-        return { pct, html: `${pct.toFixed(1)}<small>%</small>`, num: `${pct.toFixed(1)}<small>%</small>`, level: lv(pct), dday: bill ? dday(bill) : '' };
+        return ok({ pct, n: pct.toFixed(1), unit: '%', level: lv(pct), dday: bill ? dday(bill) : '' });
     }
 
     function rowHtml(k, tag, flip, padDday) {
@@ -260,17 +265,18 @@
         placeBox();
         // Every switched-on service, one line each: name, then what is left.
         // The one-line pill uses short names and drops the period label so it fits on a phone.
-        const line = s.look === 'line';
-        const names = line ? { main: mainName(), nano: 'Nano', ds: 'DS' } : { main: mainName(), nano: 'NanoGPT', ds: 'DeepSeek' };
+        const names = { main: mainName(), nano: 'NanoGPT', ds: 'DeepSeek' };
+        // Four columns shared by every line (name · number · unit · D-day), so the numbers line up.
         box.innerHTML = list.map((k) => {
             const r = rowState(k);
             const cls = ['cpm-box-row', r.err ? 'cpm-err' : '', r.level ? 'cpm-' + r.level : ''].filter(Boolean).join(' ');
-            return `<div class="${cls}"><span class="cpm-box-name">${escapeHtml(names[k])}</span><span class="cpm-box-num">${line && r.short ? r.short : r.num}</span></div>`;
+            return `<div class="${cls}"><span class="cpm-box-name">${escapeHtml(names[k])}</span><span class="cpm-box-num">${escapeHtml(r.n)}</span>`
+                + `<span class="cpm-box-unit">${escapeHtml(r.unit || '')}</span><span class="cpm-box-dday">${r.dday || ''}</span></div>`;
         }).join('');
     }
 
     // ---------- 빠른 창: 누르면 뜨는 작은 창 (서비스별 켜기·끄기, 보는 방식, 미터 끄기) ----------
-    const LOOKS = [['box', '박스'], ['line', '한 줄'], ['bar', '입력창 위']];
+    const LOOKS = [['box', '박스 (오른쪽 위)'], ['bar', '줄 (입력창 위)']];
     const isFloat = () => settings().look !== 'bar';
     const SRC_KEYS = { main: 'mainOn', nano: 'nanoOn', ds: 'dsOn' };
     const hasKey = (k) => (k === 'main' ? !!getKey() && !!settings().relay : k === 'nano' ? !!getNanoKey() : !!getDsKey());
@@ -290,7 +296,12 @@
             return bits.join(' · ');
         }
         if (k === 'nano') {
-            if (nano.sub) return nano.sub.filter((q) => q.left != null).map((q) => `${q.short} ${q.left.toFixed(0)}%`).join(' · ');
+            if (nano.sub) {
+                const bits = nano.sub.filter((q) => q.left != null).map((q) => `${q.short} ${q.left.toFixed(0)}%`);
+                const e = nano.sub.end ? new Date(nano.sub.end) : null;
+                if (e && !isNaN(e)) bits.push(`구독 ~${e.getMonth() + 1}/${e.getDate()} (${dday(nano.sub.end)})`);
+                return bits.join(' · ');
+            }
             return nano.usd != null ? '충전 잔액' : '';
         }
         if (k === 'ds') return ds.bal != null ? (ds.avail ? '충전 잔액' : '⚠️ 잔액이 모자라서 지금은 못 써요') : '';
@@ -329,7 +340,7 @@
             let val = '', cls = '';
             if (!key) { val = '키 없음'; cls = 'cpm-p-off'; }
             else if (!on) { val = '꺼짐'; cls = 'cpm-p-off'; }
-            else { const r = rowState(k); val = r.num; cls = r.err ? 'cpm-err' : r.level ? 'cpm-' + r.level : ''; }
+            else { const r = rowState(k); val = r.err ? escapeHtml(r.n) : r.html; cls = r.err ? 'cpm-err' : r.level ? 'cpm-' + r.level : ''; }
             const sub = key && on ? subLine(k) : !key ? '확장 설정에서 키를 넣어요' : '';
             return `<div class="cpm-p-row ${cls}">
                 <div class="cpm-p-main"><span class="cpm-p-name">${escapeHtml(full[k])}</span><span class="cpm-p-val">${val}</span></div>
@@ -527,7 +538,9 @@
             if (left != null) left = Math.max(0, Math.min(100, left));
             out.push({ label, short, left, remaining: Number.isFinite(rem) ? rem : null, reset: q.resetAt || null });
         }
-        return out.length ? out : null;
+        if (!out.length) return null;
+        out.end = j.period?.currentPeriodEnd || null; // when this subscription period runs out
+        return out;
     }
     // The quota that runs out first decides the chip.
     function tightest(list) {
@@ -680,7 +693,7 @@
             <div class="cpm-card">
               <label class="cpm-line"><span>미터 보이기</span><input type="checkbox" id="cpm-enabled" class="cpm-switch"></label>
               <div class="cpm-title cpm-title-gap">보는 방식</div>
-              <div id="cpm-look" class="cpm-seg cpm-seg-3">${LOOKS.map(([v, t]) => `<div class="cpm-seg-btn" data-v="${v}">${t}</div>`).join('')}</div>
+              <div id="cpm-look" class="cpm-seg cpm-seg-2">${LOOKS.map(([v, t]) => `<div class="cpm-seg-btn" data-v="${v}">${t}</div>`).join('')}</div>
               <div class="cpm-hint cpm-look-hint"></div>
               <label class="cpm-line cpm-box-only"><span>불투명도</span><span class="cpm-range"><input id="cpm-opacity" type="range" min="20" max="100" step="5"><output id="cpm-opacity-out"></output></span></label>
             </div>
@@ -755,8 +768,8 @@
             el.querySelectorAll('#cpm-look .cpm-seg-btn').forEach((b) => b.classList.toggle('active', b.dataset.v === s.look));
             el.querySelectorAll('.cpm-box-only').forEach((x) => { x.style.display = isFloat() ? '' : 'none'; });
             el.querySelector('.cpm-look-hint').innerHTML = isFloat()
-                ? `오른쪽 위에 ${s.look === 'line' ? '한 줄로' : '서비스마다 한 줄씩'} 떠요 · 누르면 켜기·끄기 창<br>끌어서 옮길 수 있어요 <span class="cpm-link" id="cpm-box-reset">원래 자리로</span>`
-                : '누르면 켜기·끄기 창 · 두 번 누르면 켜 둔 항목 전부 보기<br>여러 개 켜 두면 왼쪽 이름표를 눌러 하나씩 넘겨요';
+                ? `오른쪽 위에 서비스마다 한 줄씩 떠요 · 누르면 켜기·끄기 창<br>끌어서 옮길 수 있어요 <span class="cpm-link" id="cpm-box-reset">원래 자리로</span>`
+                : '상태창처럼 입력창 바로 위에 떠요 · 누르면 켜기·끄기 창 · 두 번 누르면 켜 둔 항목 전부 보기<br>여러 개 켜 두면 왼쪽 이름표를 눌러 하나씩 넘겨요';
         };
         paintLook();
         syncSettingsUI = () => {
