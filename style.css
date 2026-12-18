@@ -291,9 +291,10 @@
 #cpm-settings .cpm-range input[type=range] { flex: 1; accent-color: var(--cpm-dark); margin: 0; }
 #cpm-settings .cpm-range output { min-width: 40px; text-align: right; font-variant-numeric: tabular-nums; font-size: .85em; color: var(--cpm-sub); }
 /* 숫자·D-day 칸 폭을 줄마다 같게: 항목을 넘기거나 펼쳐도 막대 길이와 숫자 위치가 그대로 */
-#cpm-bar .cpm-row:not(.cpm-err) .cpm-text { width: 74px; }
+#cpm-bar .cpm-row:not(.cpm-err) .cpm-text { width: auto; }
+#cpm-bar .cpm-row:not(.cpm-err) .cpm-text > small { display: inline-block; width: 13px; }
 #cpm-bar .cpm-n { display: inline-block; min-width: 52px; text-align: right; }
-#cpm-bar .cpm-dday { width: 32px; text-align: right; } /* 「D-」가 줄마다 같은 자리에서 시작 */
+#cpm-bar .cpm-dday { width: 30px; text-align: right; } /* 「D-」가 줄마다 같은 자리에서 시작 */
 #cpm-bar .cpm-pre, #cpm-box .cpm-pre, #cpm-pop .cpm-pre { font-size: .72em; font-weight: 700; margin-right: 1px; opacity: .8; }
 #cpm-pop .cpm-p-val { min-width: 64px; text-align: right; }
 #cpm-pop .cpm-p-val .cpm-n { display: inline-block; min-width: 44px; text-align: right; }
@@ -303,3 +304,28 @@
 #cpm-bar .cpm-n.cpm-n-money, #cpm-box .cpm-box-num.cpm-n-money, #cpm-pop .cpm-n.cpm-n-money { display: inline-flex; justify-content: space-between; align-items: baseline; }
 .cpm-dd-split { display: inline-flex; justify-content: space-between; }
 .cpm-dd-u { font-size: .85em; font-weight: 600; margin-left: 1px; }
+#cpm-settings .cpm-line-top { margin-top: 8px; }
+#cpm-settings .cpm-muted { font-size: .8em; color: var(--cpm-sub); font-weight: 400; }
+/* 설정 맨 위: 켜 둔 서비스마다 남은 양 */
+#cpm-settings .cpm-st-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 4px; }
+#cpm-settings .cpm-st-head .cpm-title { margin: 0; }
+#cpm-settings .cpm-st-row { padding: 8px 0; }
+#cpm-settings .cpm-st-row + .cpm-st-row { border-top: 1px solid var(--cpm-line); }
+#cpm-settings .cpm-st-row .cpm-st-top { display: flex; align-items: baseline; justify-content: space-between; }
+#cpm-settings .cpm-st-name { font-weight: 700; font-size: .92em; }
+#cpm-settings .cpm-st-val { font-weight: 800; font-size: 1.15em; font-variant-numeric: tabular-nums; }
+#cpm-settings .cpm-st-val small { font-size: .6em; font-weight: 600; color: var(--cpm-sub); margin-left: 1px; }
+#cpm-settings .cpm-st-row .cpm-st-track { margin-top: 6px; height: 6px; }
+#cpm-settings .cpm-st-row .cpm-st-sub { margin-top: 4px; }
+#cpm-settings .cpm-st-err { font-size: .8em; font-weight: 500; color: var(--cpm-sub); }
+#cpm-settings .cpm-st-empty { font-size: .85em; color: var(--cpm-sub); padding: 6px 0; }
+/* 금액 줄(DeepSeek): 막대 없이 조금 낮게 */
+#cpm-bar .cpm-row.cpm-bal { min-height: 20px; }
+#cpm-bar.cpm-open .cpm-row.cpm-bal { padding: 2px 0; }
+/* $는 숫자 앞, 숫자 끝은 % 줄과 같은 자리 */
+#cpm-bar .cpm-row:not(.cpm-err) .cpm-text > .cpm-n:last-child { margin-right: 13px; }
+/* 설명 줄: 왼쪽 자세한 양, 오른쪽 날짜 — 모든 서비스가 같은 모양 */
+.cpm-sub2 { display: flex; justify-content: space-between; gap: 10px; font-variant-numeric: tabular-nums; }
+.cpm-sub2 span:last-child { text-align: right; white-space: nowrap; }
+#cpm-pop .cpm-sub2 { flex-wrap: wrap; column-gap: 8px; row-gap: 0; }
+#cpm-pop .cpm-sub2 span { white-space: nowrap; }

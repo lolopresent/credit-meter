@@ -9,7 +9,7 @@
         cacheGuard: true,
         mainOn: true,
         mainName: '',
-        look: 'box',
+        look: 'bar',
         boxPos: null,
         boxOpacity: 92,
         expanded: false,
@@ -39,7 +39,7 @@
         const s = c.extensionSettings[NAME];
         for (const [k, v] of Object.entries(DEFAULTS)) if (s[k] === undefined) s[k] = v;
         if (!EFFORTS.some(([v]) => v === s.effort)) s.effort = 'low';
-        if (s.look !== 'bar') s.look = 'box'; // the old one-line pill folded into the box
+        s.look = 'bar'; // the top-right box is gone: always the line above the input
         return s;
     }
     const save = () => ctx().saveSettingsDebounced();
@@ -126,7 +126,7 @@
         const lv = (p) => (p <= 10 ? 'low' : p <= 25 ? 'warn' : '');
         // pre: a small sign in front of the number ($4.20); the number itself still ends in the same column.
         const num = (o) => `${o.pre ? `<small class="cpm-pre">${o.pre}</small>` : ''}${o.n}`;
-        const cs = 'unit'; // currency sign goes where % goes: 4.20$
+        const cs = 'pre'; // $4.20: the sign sits in front, the number still ends in the % column
         const money2 = (o) => (cs === 'unit' && o.pre ? { ...o, unit: o.pre, pre: '' } : o);
         const ok = (o0) => { const o = money2(o0); return { ...o, money: !!o.pre && cs === 'col', color: o.pct != null ? pctColor(o.pct) : '', numHtml: num(o), html: `<span class="cpm-n${o.pre && cs === 'col' ? ' cpm-n-money' : ''}"${o.pct != null ? ` style="color:${pctColor(o.pct)}"` : ''}>${num(o)}</span>${o.unit ? `<small>${o.unit}</small>` : ''}` }; };
         const bad = (msg, mark) => ({ err: true, n: mark, unit: '', html: escapeHtml(msg) });
@@ -144,7 +144,7 @@
                 const pct = peak > 0 ? Math.max(0, Math.min(100, (ds.bal / peak) * 100)) : 0;
                 const low = !ds.avail || ds.bal <= (Number(s.dsWarn) || 0);
                 // Amount in the number column, currency as the small unit, so it lines up with the % rows.
-                return ok({ pct, n: Number(ds.bal).toFixed(2), pre: ds.cur === 'CNY' ? '¥' : '$', unit: '', level: low ? 'low' : lv(pct) });
+                return ok({ pct, nobar: true, n: Number(ds.bal).toFixed(2), pre: ds.cur === 'CNY' ? '¥' : '$', unit: '', level: low ? 'low' : lv(pct) });
             }
             return bad(ds.error || '확인 중…', ds.error ? '!' : '…');
         }
@@ -160,7 +160,7 @@
     function rowHtml(k, tag, flip, padDday) {
         const r = rowState(k);
         if (!r.err && r.unit && r.unit.startsWith('% ')) r.html = `<span class="cpm-n"${r.color ? ` style="color:${r.color}"` : ''}>${r.numHtml}</span><small>%</small>`; // bar: no week/today, more room for the track
-        const cls = ['cpm-row', r.err ? 'cpm-err' : '', r.bal ? 'cpm-bal' : '', r.level ? 'cpm-' + r.level : ''].filter(Boolean).join(' ');
+        const cls = ['cpm-row', r.err ? 'cpm-err' : '', r.bal || r.nobar ? 'cpm-bal' : '', r.level ? 'cpm-' + r.level : ''].filter(Boolean).join(' ');
         // In the stacked view every row keeps the D-day slot, so the bars line up.
         const dd = r.dday ? `<span class="cpm-dday${/^D-(DAY|[1-3])$/.test(r.dday) ? ' cpm-dday-soon' : ''}">${ddHtml(r.dday)}</span>`
             : padDday ? '<span class="cpm-dday cpm-dday-pad">D-00</span>' : '';
@@ -185,9 +185,8 @@
         bar = document.createElement('div');
         bar.id = 'cpm-bar';
         sendForm.parentElement.insertBefore(bar, sendForm);
-        tapper(bar,
-            (e) => { if (e.target.closest('.cpm-src-flip') && flipSource()) return; openPanel(bar); },
-            () => { const s = settings(); s.expanded = !s.expanded; save(); render(); });
+        // Tap the name: next service (one-at-a-time view). Tap anywhere else: the on/off panel.
+        bar.addEventListener('click', (e) => { if (e.target.closest('.cpm-src-flip') && flipSource()) return; openPanel(bar); });
         return bar;
     }
 
@@ -302,42 +301,49 @@
     }
 
     // ---------- 빠른 창: 누르면 뜨는 작은 창 (서비스별 켜기·끄기, 보는 방식, 미터 끄기) ----------
-    const LOOKS = [['box', '박스 (오른쪽 위)'], ['bar', '줄 (입력창 위)']];
+    const VIEWS = [['one', '하나씩'], ['all', '전부 한꺼번에']];
+    const viewOf = (s) => (s.expanded ? 'all' : 'one');
     const isFloat = () => settings().look !== 'bar';
     const SRC_KEYS = { main: 'mainOn', nano: 'nanoOn', ds: 'dsOn' };
     const hasKey = (k) => (k === 'main' ? !!getKey() && !!settings().relay : k === 'nano' ? !!getNanoKey() : !!getDsKey());
     const refreshOf = (k) => (k === 'main' ? refresh(true) : k === 'nano' ? refreshNano(true) : refreshDs(true));
 
     // Small grey line under each service: the details that used to live in the popup.
-    function subLine(k) {
+    // Grey line under each service, same shape for all: left = what is left in detail, right = the date that matters.
+    const md = (d) => `${d.getMonth() + 1}/${d.getDate()}`;
+    const daysLeft = (d) => { const t = dday(d); return t === 'D-DAY' ? '오늘' : t.replace(/^D-(\d+)$/, '$1일'); };
+    function subParts(k) {
         if (k === 'main') {
             const u = state.last;
-            if (!u?.ok) return '';
-            const bits = [];
-            if (u.entitlement) bits.push(`${fmt(u.remaining)} / ${fmt(u.entitlement)}`);
-            const rd = u.reset ? new Date(u.reset) : null;
-            if (rd && !isNaN(rd)) bits.push(`${rd.getMonth() + 1}/${rd.getDate()} 충전`);
+            if (!u?.ok) return null;
+            const left = u.entitlement ? `${fmt(u.remaining)} / ${fmt(u.entitlement)}` : '';
             const bill = nextBilling(settings().subDay);
-            if (bill) bits.push(`결제 ${dday(bill)}`);
-            return bits.join(' · ');
+            const rd = u.reset ? new Date(u.reset) : null;
+            const right = bill ? `결제 ${md(bill)} · ${daysLeft(bill)}` : rd && !isNaN(rd) ? `충전 ${md(rd)} · ${daysLeft(rd)}` : '';
+            return { left, right };
         }
         if (k === 'nano') {
             if (nano.sub) {
-                const bits = nano.sub.filter((q) => q.left != null).map((q) => `${q.short} ${q.left.toFixed(0)}%`);
+                const names = { today: '오늘', week: '이번 주', month: '이번 달', tokens: '토큰' };
+                const left = nano.sub.filter((q) => q.left != null).map((q) => `${names[q.short] || q.short} ${q.left.toFixed(0)}%`).join(' · ');
                 const e = nano.sub.end ? new Date(nano.sub.end) : null;
-                if (e && !isNaN(e)) bits.push(`~${e.getMonth() + 1}/${e.getDate()} ${dday(nano.sub.end)}`);
-                return bits.join(' · ');
+                return { left, right: e && !isNaN(e) ? `구독 끝 ${md(e)} · ${daysLeft(e)}` : '' };
             }
-            return nano.usd != null ? '충전 잔액' : '';
+            return nano.usd != null ? { left: '충전 잔액', right: '' } : null;
         }
         if (k === 'ds') {
-            if (ds.bal == null) return '';
-            if (!ds.avail) return '⚠️ 잔액이 모자라서 지금은 못 써요';
+            if (ds.bal == null) return null;
             const peak = Number(settings().dsPeak);
-            return peak > 0 ? `충전 ${money(peak, ds.cur)} 중 남은 양` : '충전 잔액';
+            return { left: peak > 0 ? `충전 ${money(peak, ds.cur)}` : '충전 잔액', right: ds.avail ? '' : '잔액 부족' };
         }
-        return '';
+        return null;
     }
+    const subHtml = (k) => {
+        const p = subParts(k);
+        if (!p || (!p.left && !p.right)) return '';
+        return `<span>${escapeHtml(p.left)}</span><span>${escapeHtml(p.right)}</span>`;
+    };
+    const subLine = (k) => { const p = subParts(k); return p ? [p.left, p.right].filter(Boolean).join(' · ') : ''; };
 
     let panelAnchor = null;
     function closePanel() {
@@ -377,10 +383,10 @@
                 val = r.err ? escapeHtml(r.n) : `<span class="cpm-n"${r.color ? ` style="color:${r.color}"` : ''}>${r.numHtml}</span>${r.unit ? '<small>%</small>' : ''}`;
                 cls = r.err ? 'cpm-err' : r.level ? 'cpm-' + r.level : '';
             }
-            const sub = key && on ? subLine(k) : !key ? '확장 설정에서 키를 넣어요' : '';
+            const sub = key && on ? subHtml(k) : !key ? '<span>확장 설정에서 키를 넣어요</span>' : '';
             return `<div class="cpm-p-row ${cls}">
                 <div class="cpm-p-main"><span class="cpm-p-name">${escapeHtml(full[k])}</span><span class="cpm-p-val">${val}</span></div>
-                ${sub ? `<div class="cpm-p-sub">${escapeHtml(sub)}</div>` : ''}
+                ${sub ? `<div class="cpm-p-sub cpm-sub2">${sub}</div>` : ''}
                 <button type="button" class="cpm-p-switch" role="switch" aria-checked="${on}" data-k="${k}" ${key ? '' : 'disabled'} aria-label="${escapeHtml(full[k])} 켜기/끄기"></button>
             </div>`;
         }).join('');
@@ -388,8 +394,8 @@
         pop.innerHTML = `
             <div class="cpm-p-head"><b>크레딧 미터</b><span class="cpm-p-when">${when ? when + ' 확인' : ''}</span><button type="button" class="cpm-p-icon" data-act="refresh" title="지금 확인">↻</button></div>
             <div class="cpm-p-list">${rows}</div>
-            <div class="cpm-p-label">보는 방식</div>
-            <div class="cpm-p-seg">${LOOKS.map(([v, t]) => `<button type="button" data-look="${v}" aria-pressed="${s.look === v}">${t}</button>`).join('')}</div>
+            <div class="cpm-p-label">보기</div>
+            <div class="cpm-p-seg">${VIEWS.map(([v, t]) => `<button type="button" data-view="${v}" aria-pressed="${viewOf(s) === v}">${t}</button>`).join('')}</div>
             <button type="button" class="cpm-p-off-btn" data-act="off">크레딧 미터 끄기</button>
             <div class="cpm-p-foot">다시 켤 때는 요술봉 메뉴의 「🪙 크레딧 미터」</div>`;
         pop.onclick = (e) => {
@@ -401,8 +407,8 @@
                 if (s[SRC_KEYS[k]]) refreshOf(k).then(paintPanel);
                 return;
             }
-            const lk = e.target.closest('[data-look]');
-            if (lk) { s.look = lk.dataset.look; save(); closePanel(); render(); syncSettingsUI(); return; }
+            const vw = e.target.closest('[data-view]');
+            if (vw) { s.expanded = vw.dataset.view === 'all'; save(); render(); syncSettingsUI(); return; }
             const act = e.target.closest('[data-act]')?.dataset.act;
             if (act === 'refresh') Promise.all([refresh(true), refreshNano(true), refreshDs(true)]).then(paintPanel);
             if (act === 'off') { s.enabled = false; save(); closePanel(); render(); syncSettingsUI(); toastr?.info?.('크레딧 미터를 껐어요. 요술봉 메뉴에서 다시 켤 수 있어요', '🪙 크레딧 미터'); }
@@ -680,32 +686,28 @@
 
     // ---------- 설정 화면 ----------
     let paintNanoCard = null;
+    // Settings top card: every switched-on service, one block each.
     function paintStatus() {
         paintNanoCard?.();
-        const box = document.getElementById('cpm-status');
+        const box = document.querySelector('#cpm-status .cpm-st-list');
         if (!box) return;
-        const u = state.last;
-        const num = box.querySelector('.cpm-st-num'), sub = box.querySelector('.cpm-st-sub'), fill = box.querySelector('.cpm-st-fill');
-        if (!mainReady() && (nanoReady() || dsReady())) {
-            const t = nanoReady() && nano.sub ? tightest(nano.sub) : null;
-            num.innerHTML = t ? `${t.left.toFixed(1)}<small>% 남음 · NanoGPT 구독 (${t.short})</small>`
-                : nanoReady() && nano.usd != null ? `${usd(nano.usd)}<small>NanoGPT 남음</small>`
-                : dsReady() && ds.bal != null ? `${money(ds.bal, ds.cur)}<small>DeepSeek 남음</small>` : (nano.loading || ds.loading ? '확인 중…' : '—');
-            if (t) fill.style.width = t.left + '%';
-            sub.textContent = [nanoReady() && nano.error ? `Nano: ${nano.error}` : '', dsReady() && ds.error ? `DeepSeek: ${ds.error}` : ''].filter(Boolean).join(' · ');
-            if (!t) fill.style.width = '0%'; return;
+        const list = shownSources();
+        if (!list.length) {
+            box.innerHTML = `<div class="cpm-st-empty">${settings().mainOn !== false && !mainReady() ? '아래 칸에 키를 넣으면 여기 떠요' : '켜 둔 항목이 없어요'}</div>`;
+            return;
         }
-        if (!shownSources().length && settings().mainOn === false) { num.textContent = '꺼짐'; sub.textContent = '켜 둔 항목이 없어요'; fill.style.width = '0%'; return; }
-        if (!getKey() || !settings().relay) { num.textContent = '연결 전'; sub.textContent = '아래 연결에 키와 주소를 넣어 주세요'; fill.style.width = '0%'; return; }
-        if (!u || !u.ok || u.percent == null) { num.textContent = state.loading ? '확인 중…' : '—'; sub.textContent = state.error || ''; fill.style.width = '0%'; return; }
-        const pct = Math.max(0, Math.min(100, u.percent));
-        num.innerHTML = `${pct.toFixed(1)}<small>% 남음</small>`;
-        const parts = [];
-        if (u.remaining != null && u.entitlement != null) parts.push(`${Math.round(u.remaining).toLocaleString()} / ${Math.round(u.entitlement).toLocaleString()}`);
-        const bill = nextBilling(settings().subDay);
-        if (bill) parts.push(`결제 ${dday(bill)}`);
-        sub.textContent = parts.join(' · ');
-        fill.style.width = pct + '%';
+        const full = { main: mainName(), nano: 'NanoGPT', ds: 'DeepSeek' };
+        box.innerHTML = list.map((k) => {
+            const r = rowState(k);
+            const val = r.err ? `<span class="cpm-st-err">${r.html}</span>`
+                : `<span class="cpm-st-n"${r.color ? ` style="color:${r.color}"` : ''}>${r.numHtml}</span><small>${escapeHtml((r.unit || '').replace(/^% .*/, '%'))}</small>`;
+            const sub = subHtml(k);
+            return `<div class="cpm-st-row">
+                <div class="cpm-st-top"><span class="cpm-st-name">${escapeHtml(full[k])}</span><span class="cpm-st-val">${val}</span></div>
+                ${r.nobar || r.bal ? '' : `<div class="cpm-st-track"><span class="cpm-st-fill" style="width:${r.pct != null ? r.pct : 0}%"></span></div>`}
+                ${sub ? `<div class="cpm-st-sub cpm-sub2">${sub}</div>` : ''}
+            </div>`;
+        }).join('');
     }
 
     function addSettingsUI() {
@@ -722,19 +724,15 @@
           </div>
           <div class="inline-drawer-content">
             <div id="cpm-status" class="cpm-card cpm-status">
-              <div class="cpm-st-top">
-                <div><div class="cpm-st-num">—</div><div class="cpm-st-sub"></div></div>
-                <div id="cpm-test" class="cpm-pill" title="지금 확인">↻</div>
-              </div>
-              <div class="cpm-st-track"><span class="cpm-st-fill"></span></div>
+              <div class="cpm-st-head"><span class="cpm-title">남은 양</span><div id="cpm-test" class="cpm-pill" title="지금 확인">↻</div></div>
+              <div class="cpm-st-list"></div>
             </div>
 
             <div class="cpm-card">
               <label class="cpm-line"><span>미터 보이기</span><input type="checkbox" id="cpm-enabled" class="cpm-switch"></label>
-              <div class="cpm-title cpm-title-gap">보는 방식</div>
-              <div id="cpm-look" class="cpm-seg cpm-seg-2">${LOOKS.map(([v, t]) => `<div class="cpm-seg-btn" data-v="${v}">${t}</div>`).join('')}</div>
+              <div class="cpm-title cpm-title-gap">보기</div>
+              <div id="cpm-look" class="cpm-seg cpm-seg-2">${VIEWS.map(([v, t]) => `<div class="cpm-seg-btn" data-v="${v}">${t}</div>`).join('')}</div>
               <div class="cpm-hint cpm-look-hint"></div>
-              <label class="cpm-line cpm-box-only"><span>불투명도</span><span class="cpm-range"><input id="cpm-opacity" type="range" min="20" max="100" step="5"><output id="cpm-opacity-out"></output></span></label>
             </div>
 
             <div class="cpm-card">
@@ -746,7 +744,6 @@
             </div>
 
             <div class="cpm-card">
-              <label class="cpm-line"><span>구독 결제일</span><span class="cpm-inline">매달 <input id="cpm-subday" type="number" min="1" max="31" placeholder="16"> 일</span></label>
               <label class="cpm-line"><span>자동 새로고침</span><span class="cpm-inline"><input id="cpm-every" type="number" min="1" max="60"> 분</span></label>
             </div>
 
@@ -764,6 +761,7 @@
             <details class="cpm-card cpm-conn" id="cpm-main-card">
               <summary><span class="cpm-title cpm-main-label">기본</span><span class="cpm-conn-state cpm-main-state"></span></summary>
               <div class="cpm-field"><span>이름 (막대·설정에 보일 이름)</span><input id="cpm-main-name" type="text" maxlength="16" placeholder="기본"></div>
+              <label class="cpm-line cpm-line-top"><span>결제일 <small class="cpm-muted">(남은 날 표시에 써요)</small></span><span class="cpm-inline">매달 <input id="cpm-subday" type="number" min="1" max="31" placeholder="—"> 일</span></label>
               <div class="cpm-field"><span>API 키</span><input id="cpm-key" type="password" autocomplete="off" placeholder="gho_..."></div>
               <div class="cpm-field"><span>서버 주소</span><input id="cpm-relay" type="text" placeholder="https://…/v1"></div>
               <div class="cpm-hint">키는 이 기기 브라우저에만 저장되고, 위 서버 주소로만 보내져요</div>
@@ -778,7 +776,7 @@
 
             <details class="cpm-card cpm-conn" id="cpm-ds-card">
               <summary><span class="cpm-title">DeepSeek</span><span class="cpm-conn-state cpm-ds-state"></span></summary>
-              <label class="cpm-line"><span>잔액이 이 아래면 알림</span><span class="cpm-inline"><input id="cpm-ds-warn" type="number" min="0" step="0.5"></span></label>
+              <label class="cpm-line"><span>잔액이 이 아래면 알림</span><span class="cpm-inline">$ <input id="cpm-ds-warn" type="number" min="0" step="0.5"></span></label>
               <div class="cpm-field"><span>DeepSeek API 키</span><input id="cpm-ds-key" type="password" autocomplete="off" placeholder="sk-..."></div>
               <div class="cpm-hint">미리 충전해 둔 잔액을 보여줘요 · 키는 이 기기 브라우저에만 저장되고 DeepSeek으로만 보내져요</div>
             </details>
@@ -804,11 +802,10 @@
         $('cpm-main-name').value = s.mainName || '';
         $('cpm-main-name').addEventListener('change', (e) => { s.mainName = e.target.value.trim(); save(); paintName(); render(); });
         const paintLook = () => {
-            el.querySelectorAll('#cpm-look .cpm-seg-btn').forEach((b) => b.classList.toggle('active', b.dataset.v === s.look));
-            el.querySelectorAll('.cpm-box-only').forEach((x) => { x.style.display = isFloat() ? '' : 'none'; });
-            el.querySelector('.cpm-look-hint').innerHTML = isFloat()
-                ? `오른쪽 위에 서비스마다 한 줄씩 떠요 · 누르면 켜기·끄기 창<br>끌어서 옮길 수 있어요 <span class="cpm-link" id="cpm-box-reset">원래 자리로</span>`
-                : '상태창처럼 입력창 바로 위에 떠요 · 누르면 켜기·끄기 창 · 두 번 누르면 켜 둔 항목 전부 보기<br>여러 개 켜 두면 왼쪽 이름표를 눌러 하나씩 넘겨요';
+            el.querySelectorAll('#cpm-look .cpm-seg-btn').forEach((b) => b.classList.toggle('active', b.dataset.v === viewOf(s)));
+            el.querySelector('.cpm-look-hint').innerHTML = s.expanded
+                ? '입력창 위에 켜 둔 서비스가 한 줄씩 다 떠요 · 누르면 켜기·끄기 창'
+                : '입력창 위에 하나씩 떠요 · 이름을 누르면 다음 서비스, 나머지를 누르면 켜기·끄기 창';
         };
         paintLook();
         syncSettingsUI = () => {
@@ -818,18 +815,10 @@
             $('cpm-ds-on').checked = s.dsOn !== false;
             paintLook();
         };
-        const op = $('cpm-opacity'), opOut = $('cpm-opacity-out');
-        op.value = s.boxOpacity ?? 92; opOut.textContent = op.value + '%';
-        op.addEventListener('input', () => { s.boxOpacity = Number(op.value); opOut.textContent = op.value + '%'; renderBox(); });
-        op.addEventListener('change', save);
-        el.querySelector('.cpm-look-hint').addEventListener('click', (e) => {
-            if (e.target.id !== 'cpm-box-reset') return;
-            s.boxPos = null; save(); placeBox();
-        });
         $('cpm-look').addEventListener('click', (e) => {
             const b = e.target.closest('.cpm-seg-btn');
             if (!b) return;
-            s.look = b.dataset.v; save(); paintLook(); render();
+            s.expanded = b.dataset.v === 'all'; save(); paintLook(); render();
         });
         $('cpm-main-on').checked = s.mainOn !== false;
         $('cpm-main-on').addEventListener('change', (e) => { s.mainOn = e.target.checked; save(); paintConn(); render(); refresh(true); paintStatus(); });
