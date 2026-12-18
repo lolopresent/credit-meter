@@ -7,6 +7,8 @@
         everyMin: 5,
         effort: 'low',
         cacheGuard: true,
+        nanoOn: true,
+        nanoWarn: 2,
     };
     const EFFORTS = [
         ['off', 'none'],
@@ -17,6 +19,7 @@
 
     const ctx = () => window.SillyTavern?.getContext?.();
     let state = { last: null, error: '', loading: false, at: 0 };
+    let nano = { usd: null, error: '', loading: false, at: 0 };
     let timer = null;
     let afterMsgTimer = null;
 
@@ -38,6 +41,18 @@
     function setKey(v) {
         try { v ? localStorage.setItem(KEY_STORE, v) : localStorage.removeItem(KEY_STORE); } catch { /* storage blocked */ }
     }
+    // NanoGPT API key: same rule, this device only.
+    const NANO_STORE = 'credit_meter_nano_key';
+    function getNanoKey() {
+        try { return localStorage.getItem(NANO_STORE) || ''; } catch { return ''; }
+    }
+    function setNanoKey(v) {
+        try { v ? localStorage.setItem(NANO_STORE, v) : localStorage.removeItem(NANO_STORE); } catch { /* storage blocked */ }
+    }
+    const nanoReady = () => settings().nanoOn !== false && !!getNanoKey();
+    const mainReady = () => !!getKey() && !!settings().relay;
+    const usd = (n) => '$' + Number(n).toFixed(2);
+
     function migrateKey() {
         const s = settings();
         if (s.key) {
@@ -62,9 +77,10 @@
             <span class="cpm-ico">🪙</span>
             <span class="cpm-track"><span class="cpm-fill"></span></span>
             <span class="cpm-text">크레딧 확인 중…</span>
-            <span class="cpm-dday" hidden></span>`;
+            <span class="cpm-dday" hidden></span>
+            <span class="cpm-nano" hidden title="NanoGPT 잔액"><span class="cpm-nano-tag">Nano</span><span class="cpm-nano-val"></span></span>`;
         sendForm.parentElement.insertBefore(bar, sendForm);
-        bar.addEventListener('click', async () => { await refresh(true); showDetail(); });
+        bar.addEventListener('click', async () => { await Promise.all([refresh(true), refreshNano(true)]); showDetail(); });
         return bar;
     }
 
@@ -77,9 +93,11 @@
         if (!bar) return;
         const text = bar.querySelector('.cpm-text');
         const fill = bar.querySelector('.cpm-fill');
-        bar.classList.remove('cpm-warn', 'cpm-low', 'cpm-err', 'cpm-loading');
+        bar.classList.remove('cpm-warn', 'cpm-low', 'cpm-err', 'cpm-loading', 'cpm-nano-only');
         if (state.loading) bar.classList.add('cpm-loading');
+        renderNanoChip(bar);
 
+        if (!mainReady() && nanoReady()) { bar.classList.add('cpm-nano-only'); return; }
         if (!getKey() || !s.relay) {
             text.textContent = '확장 설정에서 서버 주소와 API 키를 넣어 주세요';
             fill.style.width = '0%';
@@ -111,6 +129,17 @@
         badge.hidden = !dd;
         badge.classList.toggle('cpm-dday-soon', /^D-(DAY|[1-3])$/.test(dd));
         text.innerHTML = `${pct.toFixed(1)}<small>%</small>`;
+    }
+
+    function renderNanoChip(bar) {
+        const chip = bar.querySelector('.cpm-nano');
+        if (!chip) return;
+        if (!nanoReady()) { chip.hidden = true; return; }
+        chip.hidden = false;
+        const val = chip.querySelector('.cpm-nano-val');
+        chip.classList.toggle('cpm-nano-low', nano.usd != null && nano.usd <= (Number(settings().nanoWarn) || 0));
+        chip.classList.toggle('cpm-nano-err', nano.usd == null && !!nano.error);
+        val.textContent = nano.usd != null ? usd(nano.usd) : nano.error ? '!' : '…';
     }
 
     // 다음 구독 결제일 (매달 N일, 그 달에 N일이 없으면 마지막 날)
@@ -149,22 +178,28 @@
         if (u?.ok && u.percent != null) {
             lines.push(
                 `남은 양: <b>${Number(u.percent).toFixed(1)}%</b>`,
-                u.entitlement ? `${fmt(u.remaining)} / ${fmt(u.entitlement)} 크레딧` : '',
-                u.entitlement && u.remaining != null ? `이번 달 쓴 양: ${fmt(u.entitlement - u.remaining)} 크레딧` : '',
+                u.entitlement ? `${fmt(u.remaining)} / ${fmt(u.entitlement)} 크레딧` : null,
+                u.entitlement && u.remaining != null ? `이번 달 쓴 양: ${fmt(u.entitlement - u.remaining)} 크레딧` : null,
                 `크레딧 다시 차는 날: ${resetKo(u.reset)}`,
                 nextBilling(settings().subDay) ? `다음 구독 결제: ${dateKo(nextBilling(settings().subDay))} (${dday(nextBilling(settings().subDay))})` : '구독 결제일: 설정에서 넣어 주세요',
                 u.overagePermitted ? '⚠️ 다 쓰면 추가 요금이 나갈 수 있어요' : '다 쓰면 멈춰요 (추가 요금 없음)',
-                u.overage ? `초과 사용: ${fmt(u.overage)}` : '',
+                u.overage ? `초과 사용: ${fmt(u.overage)}` : null,
             );
         } else if (state.error) {
             lines.push(`오류: ${escapeHtml(state.error)}`);
         } else {
             lines.push('아직 숫자를 못 받았어요');
         }
+        if (nanoReady()) {
+            lines.push('', '<b>NanoGPT</b>');
+            if (nano.usd != null) lines.push(`잔액: <b>${usd(nano.usd)}</b>`);
+            else lines.push(nano.error ? `오류: ${escapeHtml(nano.error)}` : '아직 못 받았어요');
+            lines.push('');
+        }
         const ef = settings().effort;
         lines.push(`추론 강도: ${(EFFORTS.find(([v]) => v === ef) || [, ef])[1]}`);
         lines.push(`<small>마지막 확인 ${when}</small>`);
-        const html = lines.filter(Boolean).join('<br>');
+        const html = lines.filter((l) => l !== false && l != null).join('<br>').replace(/(<br>){3,}/g, '<br><br>').replace(/^(<br>)+/, '');
         const popup = ctx().callGenericPopup;
         if (popup) popup(html, 1 /* TEXT */);
         else alert(html.replace(/<br>/g, '\n').replace(/<[^>]+>/g, ''));
@@ -195,6 +230,45 @@
         }
     }
 
+    const NANO_URL = 'https://nano-gpt.com/api/check-balance';
+    async function askNano(url, headers) {
+        const r = await fetch(url, { method: 'POST', headers, cache: 'no-store' });
+        const j = await r.json().catch(() => ({}));
+        if (!r.ok) throw Object.assign(new Error(j?.message || j?.error?.message || `HTTP ${r.status}`), { http: true });
+        const n = Number(j?.usd_balance);
+        if (!Number.isFinite(n)) throw Object.assign(new Error('잔액 숫자를 못 읽었어요'), { http: true });
+        return n;
+    }
+    async function refreshNano(manual = false) {
+        if (!settings().enabled || !nanoReady()) { render(); return; }
+        if (nano.loading) return;
+        if (!manual && Date.now() - nano.at < 20000) return;
+        nano.loading = true;
+        const key = getNanoKey();
+        const prev = nano.usd;
+        try {
+            let n;
+            try {
+                n = await askNano(NANO_URL, { 'x-api-key': key });
+            } catch (e) {
+                if (e.http) throw e;
+                // The browser blocked the direct call: try SillyTavern's own CORS proxy (works when it is turned on).
+                const h = { ...(ctx().getRequestHeaders?.() || {}), 'x-api-key': key };
+                delete h['Content-Type'];
+                try { n = await askNano('/proxy/' + NANO_URL, h); }
+                catch { throw new Error('브라우저가 직접 연결을 막았어요'); }
+            }
+            nano.usd = n; nano.error = '';
+            const t = Number(settings().nanoWarn) || 0;
+            if (prev != null && t > 0 && prev > t && n <= t) toastr?.warning?.(`NanoGPT 잔액이 ${usd(t)} 아래로 내려갔어요`, '🪙 크레딧 미터');
+        } catch (e) {
+            nano.error = String(e.message || e).slice(0, 120);
+            if (manual) toastr?.error?.(`NanoGPT: ${nano.error}`, '🪙 크레딧 미터');
+        } finally {
+            nano.loading = false; nano.at = Date.now(); render();
+        }
+    }
+
     function warnIfCrossed(prev, now) {
         if (prev == null || now == null) return;
         for (const t of [25, 10]) {
@@ -205,15 +279,21 @@
     function schedule() {
         clearInterval(timer);
         const min = Math.max(1, Number(settings().everyMin) || 5);
-        timer = setInterval(() => { if (!document.hidden) refresh(); }, min * 60000);
+        timer = setInterval(() => { if (!document.hidden) { refresh(); refreshNano(); } }, min * 60000);
     }
 
     // ---------- 설정 화면 ----------
+    let paintNanoCard = null;
     function paintStatus() {
+        paintNanoCard?.();
         const box = document.getElementById('cpm-status');
         if (!box) return;
         const u = state.last;
         const num = box.querySelector('.cpm-st-num'), sub = box.querySelector('.cpm-st-sub'), fill = box.querySelector('.cpm-st-fill');
+        if (!mainReady() && nanoReady()) {
+            num.innerHTML = nano.usd != null ? `${usd(nano.usd)}<small>NanoGPT 남음</small>` : (nano.loading ? '확인 중…' : '—');
+            sub.textContent = nano.error || ''; fill.style.width = '0%'; return;
+        }
         if (!getKey() || !settings().relay) { num.textContent = '연결 전'; sub.textContent = '아래 연결에 키와 주소를 넣어 주세요'; fill.style.width = '0%'; return; }
         if (!u || !u.ok || u.percent == null) { num.textContent = state.loading ? '확인 중…' : '—'; sub.textContent = state.error || ''; fill.style.width = '0%'; return; }
         const pct = Math.max(0, Math.min(100, u.percent));
@@ -264,6 +344,14 @@
               <div class="cpm-hint">매 턴 바뀌는 기록(관계 장부 등)을 뒤로 옮겨서 캐시가 잘 먹게 해요</div>
             </div>
 
+            <details class="cpm-card cpm-conn" id="cpm-nano-card">
+              <summary><span class="cpm-title">NanoGPT 잔액</span><span class="cpm-conn-state cpm-nano-state"></span></summary>
+              <label class="cpm-line"><span>막대에 같이 보이기</span><input type="checkbox" id="cpm-nano-on" class="cpm-switch"></label>
+              <label class="cpm-line"><span>이 아래면 알림</span><span class="cpm-inline">$ <input id="cpm-nano-warn" type="number" min="0" step="0.5"></span></label>
+              <div class="cpm-field"><span>NanoGPT API 키</span><input id="cpm-nano-key" type="password" autocomplete="off" placeholder="sk-nano-..."></div>
+              <div class="cpm-hint">키는 이 기기 브라우저에만 저장되고 NanoGPT로만 보내져요 · 키만 넣고 위 연결을 비워 두면 NanoGPT 잔액만 보여요</div>
+            </details>
+
             <details class="cpm-card cpm-conn">
               <summary><span class="cpm-title">연결</span><span class="cpm-conn-state"></span></summary>
               <div class="cpm-field"><span>API 키</span><input id="cpm-key" type="password" autocomplete="off" placeholder="gho_..."></div>
@@ -284,8 +372,22 @@
         $('cpm-key').value = getKey();
         $('cpm-relay').value = s.relay;
         $('cpm-every').value = s.everyMin;
-        if (!getKey() || !s.relay) el.querySelector('.cpm-conn').open = true;
+        if (!getKey() || !s.relay) el.querySelector('.cpm-conn:not(#cpm-nano-card)').open = true;
         paintConn();
+        const paintNano = () => {
+            const st = el.querySelector('.cpm-nano-state');
+            const ok = nanoReady();
+            st.textContent = !getNanoKey() ? '키 없음' : s.nanoOn === false ? '꺼짐' : nano.usd != null ? usd(nano.usd) : '연결됨';
+            st.classList.toggle('ok', ok);
+        };
+        paintNanoCard = paintNano;
+        $('cpm-nano-on').checked = s.nanoOn !== false;
+        $('cpm-nano-warn').value = s.nanoWarn;
+        $('cpm-nano-key').value = getNanoKey();
+        paintNano();
+        $('cpm-nano-on').addEventListener('change', (e) => { s.nanoOn = e.target.checked; save(); paintNano(); render(); refreshNano(true); });
+        $('cpm-nano-warn').addEventListener('change', (e) => { const n = Math.max(0, Number(e.target.value) || 0); s.nanoWarn = n; e.target.value = n; save(); render(); });
+        $('cpm-nano-key').addEventListener('change', (e) => { setNanoKey(e.target.value.trim()); nano = { usd: null, error: '', loading: false, at: 0 }; paintNano(); render(); refreshNano(true); });
         $('cpm-enabled').addEventListener('change', (e) => { s.enabled = e.target.checked; save(); render(); refresh(true); });
         $('cpm-key').addEventListener('change', (e) => { setKey(e.target.value.trim()); state.last = null; paintConn(); refresh(true); });
         $('cpm-relay').addEventListener('change', (e) => { s.relay = e.target.value.trim(); save(); paintConn(); refresh(true); });
@@ -297,7 +399,7 @@
             e.target.value = s.subDay || '';
             save(); render();
         });
-        $('cpm-test').addEventListener('click', () => refresh(true));
+        $('cpm-test').addEventListener('click', () => { refresh(true); refreshNano(true); });
         const paintEffort = () => el.querySelectorAll('.cpm-seg-btn').forEach((b) => b.classList.toggle('active', b.dataset.v === s.effort));
         paintEffort();
         $('cpm-guard').checked = s.cacheGuard !== false;
@@ -375,10 +477,11 @@
         addSettingsUI();
         render();
         refresh(true);
+        refreshNano(true);
         schedule();
         const ev = c.eventSource, T = c.event_types || c.eventTypes;
         if (ev && T) {
-            const later = () => { clearTimeout(afterMsgTimer); afterMsgTimer = setTimeout(() => refresh(true), 4000); };
+            const later = () => { clearTimeout(afterMsgTimer); afterMsgTimer = setTimeout(() => { refresh(true); refreshNano(true); }, 4000); };
             ev.on(T.MESSAGE_RECEIVED, later);
             ev.on(T.CHAT_CHANGED, () => setTimeout(render, 300));
             if (T.CHAT_COMPLETION_SETTINGS_READY) {
@@ -386,7 +489,7 @@
                 ev.on(T.CHAT_COMPLETION_SETTINGS_READY, guardCache);
             }
         }
-        document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
+        document.addEventListener('visibilitychange', () => { if (!document.hidden) { refresh(); refreshNano(); } });
         // 다른 확장이 입력창 주변을 다시 그려도 막대가 사라지지 않게
         new MutationObserver(() => { if (settings().enabled && !document.getElementById('cpm-bar')) render(); })
             .observe(document.body, { childList: true, subtree: false });

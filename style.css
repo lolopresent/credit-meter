@@ -150,3 +150,40 @@
 #cpm-settings .cpm-conn-state { margin-left: auto; font-size: .75em; padding: 1px 8px; border-radius: 9px; background: rgba(120, 125, 140, .14); color: var(--cpm-sub); }
 #cpm-settings .cpm-conn-state.ok { background: var(--cpm-dark); color: #fff; }
 #cpm-settings .cpm-field { display: flex; flex-direction: column; gap: 3px; margin-top: 8px; font-size: .85em; color: var(--cpm-sub); }
+
+/* ---------- NanoGPT 잔액 칩 ---------- */
+#cpm-bar .cpm-nano {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 1px 8px 1px 3px;
+    font-size: 0.78em;
+    font-weight: 700;
+    line-height: 1.6;
+    border-radius: 9px;
+    color: var(--cpm-ink);
+    background: var(--cpm-glass-strong);
+    border: 1px solid var(--cpm-line);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+#cpm-bar .cpm-nano[hidden] { display: none; }
+#cpm-bar .cpm-nano-tag {
+    padding: 0 6px;
+    border-radius: 7px;
+    font-size: .82em;
+    font-weight: 700;
+    color: #fff;
+    background: var(--cpm-dark);
+}
+#cpm-bar .cpm-nano.cpm-nano-low { color: #c25555; border-color: rgba(194, 85, 85, .35); }
+#cpm-bar .cpm-nano.cpm-nano-low .cpm-nano-tag { background: #c25555; }
+#cpm-bar .cpm-nano.cpm-nano-err .cpm-nano-val { opacity: .55; }
+#cpm-bar.cpm-err .cpm-nano { margin-left: auto; }
+/* NanoGPT만 쓸 때: 퍼센트 막대 없이 잔액만 */
+#cpm-bar.cpm-nano-only .cpm-track,
+#cpm-bar.cpm-nano-only .cpm-text,
+#cpm-bar.cpm-nano-only .cpm-dday { display: none; }
+#cpm-bar.cpm-nano-only { justify-content: flex-start; }
+#cpm-settings #cpm-nano-card .cpm-line { margin-top: 8px; }
