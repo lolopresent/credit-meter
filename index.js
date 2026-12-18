@@ -106,21 +106,46 @@
     }
 
     // What one line shows for a source: { pct, html, num, level, err, dday, bal }
+    // Days left as 「28일」, right-aligned so the numbers line up.
+    const ddHtml = (d) => {
+        const st = 'days'; // 28일 / 8일
+        const m = /^D-(\d+)$/.exec(d || '');
+        if (!m) return escapeHtml(d || '');
+        if (st === 'split') return `<span class="cpm-dd-d">D-</span><span class="cpm-dd-n">${m[1]}</span>`;
+        if (st === 'days') return `${m[1]}<small class="cpm-dd-u">일</small>`;
+        return `D-${m[1]}`;
+    };
+
+    // Percent colour: green when full, through yellow, to red when empty (soft tones).
+    // Curved so the low end is clearly red (18% → red, 50% → orange-yellow, 80%+ → green).
+    const pctColor = (p) => `hsl(${Math.round(125 * Math.pow(Math.max(0, Math.min(100, p)) / 100, 1.6))}, 68%, 42%)`;
+
     // What one line shows for a source. Number and unit stay separate so columns can line up.
     function rowState(k) {
         const s = settings();
         const lv = (p) => (p <= 10 ? 'low' : p <= 25 ? 'warn' : '');
-        const ok = (o) => ({ ...o, html: `<span class="cpm-n">${o.n}</span>${o.unit ? `<small>${o.unit}</small>` : ''}` });
+        // pre: a small sign in front of the number ($4.20); the number itself still ends in the same column.
+        const num = (o) => `${o.pre ? `<small class="cpm-pre">${o.pre}</small>` : ''}${o.n}`;
+        const cs = 'unit'; // currency sign goes where % goes: 4.20$
+        const money2 = (o) => (cs === 'unit' && o.pre ? { ...o, unit: o.pre, pre: '' } : o);
+        const ok = (o0) => { const o = money2(o0); return { ...o, money: !!o.pre && cs === 'col', color: o.pct != null ? pctColor(o.pct) : '', numHtml: num(o), html: `<span class="cpm-n${o.pre && cs === 'col' ? ' cpm-n-money' : ''}"${o.pct != null ? ` style="color:${pctColor(o.pct)}"` : ''}>${num(o)}</span>${o.unit ? `<small>${o.unit}</small>` : ''}` }; };
         const bad = (msg, mark) => ({ err: true, n: mark, unit: '', html: escapeHtml(msg) });
         if (k === 'nano') {
             const t = nano.sub ? tightest(nano.sub) : null;
             const end = nano.sub?.end ? dday(nano.sub.end) : '';
             if (t) return ok({ pct: t.left, n: t.left.toFixed(1), unit: `% ${t.short}`, level: lv(t.left), dday: end });
-            if (nano.usd != null) return ok({ bal: true, n: usd(nano.usd), unit: '', level: nano.usd <= (Number(s.nanoWarn) || 0) ? 'low' : '' });
+            if (nano.usd != null) return ok({ bal: true, n: Number(nano.usd).toFixed(2), pre: '$', unit: '', level: nano.usd <= (Number(s.nanoWarn) || 0) ? 'low' : '' });
             return bad(nano.error || '확인 중…', nano.error ? '!' : '…');
         }
         if (k === 'ds') {
-            if (ds.bal != null) return ok({ bal: true, n: money(ds.bal, ds.cur), unit: '', level: !ds.avail || ds.bal <= (Number(s.dsWarn) || 0) ? 'low' : '' });
+            if (ds.bal != null) {
+                // Full = the amount right after the last top-up (remembered automatically).
+                const peak = Number(s.dsPeak) || ds.bal;
+                const pct = peak > 0 ? Math.max(0, Math.min(100, (ds.bal / peak) * 100)) : 0;
+                const low = !ds.avail || ds.bal <= (Number(s.dsWarn) || 0);
+                // Amount in the number column, currency as the small unit, so it lines up with the % rows.
+                return ok({ pct, n: Number(ds.bal).toFixed(2), pre: ds.cur === 'CNY' ? '¥' : '$', unit: '', level: low ? 'low' : lv(pct) });
+            }
             return bad(ds.error || '확인 중…', ds.error ? '!' : '…');
         }
         if (state.error && !state.last) return bad(state.error, '!');
@@ -134,9 +159,10 @@
 
     function rowHtml(k, tag, flip, padDday) {
         const r = rowState(k);
+        if (!r.err && r.unit && r.unit.startsWith('% ')) r.html = `<span class="cpm-n"${r.color ? ` style="color:${r.color}"` : ''}>${r.numHtml}</span><small>%</small>`; // bar: no week/today, more room for the track
         const cls = ['cpm-row', r.err ? 'cpm-err' : '', r.bal ? 'cpm-bal' : '', r.level ? 'cpm-' + r.level : ''].filter(Boolean).join(' ');
         // In the stacked view every row keeps the D-day slot, so the bars line up.
-        const dd = r.dday ? `<span class="cpm-dday${/^D-(DAY|[1-3])$/.test(r.dday) ? ' cpm-dday-soon' : ''}">${r.dday}</span>`
+        const dd = r.dday ? `<span class="cpm-dday${/^D-(DAY|[1-3])$/.test(r.dday) ? ' cpm-dday-soon' : ''}">${ddHtml(r.dday)}</span>`
             : padDday ? '<span class="cpm-dday cpm-dday-pad">D-00</span>' : '';
         const name = tag ? `<span class="cpm-src${flip ? ' cpm-src-flip' : ''}">${escapeHtml(srcName(k))}</span>` : '';
         return `<div class="${cls}">${name}<span class="cpm-track"><span class="cpm-fill" style="width:${r.pct != null ? r.pct : 0}%"></span></span><span class="cpm-text">${r.html}</span>${dd}</div>`;
@@ -252,7 +278,7 @@
         }
         const cur = currentSource(list);
         // Name tag only when it is not the usual meter alone.
-        bar.innerHTML = rowHtml(cur, !(cur === 'main' && list.length < 2), list.length > 1);
+        bar.innerHTML = rowHtml(cur, !(cur === 'main' && list.length < 2), list.length > 1, list.some((k) => rowState(k).dday));
     }
     function renderBox() {
         const s = settings();
@@ -270,8 +296,8 @@
         box.innerHTML = list.map((k) => {
             const r = rowState(k);
             const cls = ['cpm-box-row', r.err ? 'cpm-err' : '', r.level ? 'cpm-' + r.level : ''].filter(Boolean).join(' ');
-            return `<div class="${cls}"><span class="cpm-box-name">${escapeHtml(names[k])}</span><span class="cpm-box-num">${escapeHtml(r.n)}</span>`
-                + `<span class="cpm-box-unit">${escapeHtml(r.unit || '')}</span><span class="cpm-box-dday">${r.dday || ''}</span></div>`;
+            return `<div class="${cls}"><span class="cpm-box-name">${escapeHtml(names[k])}</span><span class="cpm-box-num${r.money ? ' cpm-n-money' : ''}"${r.color ? ` style="color:${r.color}"` : ''}>${r.err ? escapeHtml(r.n) : r.numHtml}</span>`
+                + `<span class="cpm-box-unit">${escapeHtml((r.unit || '').replace(/^% .*/, '%'))}</span><span class="cpm-box-dday">${ddHtml(r.dday)}</span></div>`;
         }).join('');
     }
 
@@ -299,12 +325,17 @@
             if (nano.sub) {
                 const bits = nano.sub.filter((q) => q.left != null).map((q) => `${q.short} ${q.left.toFixed(0)}%`);
                 const e = nano.sub.end ? new Date(nano.sub.end) : null;
-                if (e && !isNaN(e)) bits.push(`구독 ~${e.getMonth() + 1}/${e.getDate()} (${dday(nano.sub.end)})`);
+                if (e && !isNaN(e)) bits.push(`~${e.getMonth() + 1}/${e.getDate()} ${dday(nano.sub.end)}`);
                 return bits.join(' · ');
             }
             return nano.usd != null ? '충전 잔액' : '';
         }
-        if (k === 'ds') return ds.bal != null ? (ds.avail ? '충전 잔액' : '⚠️ 잔액이 모자라서 지금은 못 써요') : '';
+        if (k === 'ds') {
+            if (ds.bal == null) return '';
+            if (!ds.avail) return '⚠️ 잔액이 모자라서 지금은 못 써요';
+            const peak = Number(settings().dsPeak);
+            return peak > 0 ? `충전 ${money(peak, ds.cur)} 중 남은 양` : '충전 잔액';
+        }
         return '';
     }
 
@@ -340,7 +371,12 @@
             let val = '', cls = '';
             if (!key) { val = '키 없음'; cls = 'cpm-p-off'; }
             else if (!on) { val = '꺼짐'; cls = 'cpm-p-off'; }
-            else { const r = rowState(k); val = r.err ? escapeHtml(r.n) : r.html; cls = r.err ? 'cpm-err' : r.level ? 'cpm-' + r.level : ''; }
+            else {
+                const r = rowState(k);
+                // Same shape as the bar: number + % only (today/week is in the grey line below), so values line up.
+                val = r.err ? escapeHtml(r.n) : `<span class="cpm-n"${r.color ? ` style="color:${r.color}"` : ''}>${r.numHtml}</span>${r.unit ? '<small>%</small>' : ''}`;
+                cls = r.err ? 'cpm-err' : r.level ? 'cpm-' + r.level : '';
+            }
             const sub = key && on ? subLine(k) : !key ? '확장 설정에서 키를 넣어요' : '';
             return `<div class="cpm-p-row ${cls}">
                 <div class="cpm-p-main"><span class="cpm-p-name">${escapeHtml(full[k])}</span><span class="cpm-p-val">${val}</span></div>
@@ -616,6 +652,9 @@
             const n = Number(info?.total_balance);
             if (!Number.isFinite(n)) throw new Error('잔액 숫자를 못 읽었어요');
             ds.bal = n; ds.cur = String(info.currency || 'USD'); ds.avail = j.is_available !== false; ds.error = '';
+            // The balance went up (a top-up) or there is no reference yet: this is the new "full".
+            const st = settings();
+            if (!(Number(st.dsPeak) > 0) || n > Number(st.dsPeak) + 0.005 || st.dsPeakCur !== ds.cur) { st.dsPeak = n; st.dsPeakCur = ds.cur; save(); }
             const t = Number(settings().dsWarn) || 0;
             if (prev != null && t > 0 && prev > t && n <= t) toastr?.warning?.(`DeepSeek 잔액이 ${money(t, ds.cur)} 아래로 내려갔어요`, '🪙 크레딧 미터');
         } catch (e) {
@@ -813,7 +852,7 @@
         paintDs();
         $('cpm-ds-on').addEventListener('change', (e) => { s.dsOn = e.target.checked; save(); paintDs(); render(); refreshDs(true); });
         $('cpm-ds-warn').addEventListener('change', (e) => { const n = Math.max(0, Number(e.target.value) || 0); s.dsWarn = n; e.target.value = n; save(); render(); });
-        $('cpm-ds-key').addEventListener('change', (e) => { setDsKey(e.target.value.trim()); ds = { bal: null, cur: '', avail: true, error: '', loading: false, at: 0 }; paintDs(); render(); refreshDs(true); });
+        $('cpm-ds-key').addEventListener('change', (e) => { setDsKey(e.target.value.trim()); s.dsPeak = 0; ds = { bal: null, cur: '', avail: true, error: '', loading: false, at: 0 }; paintDs(); render(); refreshDs(true); });
         $('cpm-nano-on').checked = s.nanoOn !== false;
         $('cpm-nano-warn').value = s.nanoWarn;
         $('cpm-nano-key').value = getNanoKey();
