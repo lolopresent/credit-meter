@@ -9,7 +9,8 @@
         cacheGuard: true,
         mainOn: true,
         mainName: '',
-        look: 'bar',
+        look: 'box',
+        boxPos: null,
         expanded: false,
         nanoOn: true,
         nanoWarn: 2,
@@ -167,13 +168,56 @@
         box.id = 'cpm-box';
         box.innerHTML = '<div class="cpm-box-num"></div><div class="cpm-box-model"></div>';
         document.body.appendChild(box);
-        tapper(box, () => { if (!flipSource()) openDetail(); }, openDetail);
+        tapper(box, () => { if (box.dataset.dragged) return; if (!flipSource()) openDetail(); }, () => { if (!box.dataset.dragged) openDetail(); });
+        dragBox(box);
         return box;
     }
-    // Just under SillyTavern's top bar, at the right edge.
+    // Drag the little box anywhere; the spot is remembered (as a share of the screen, so it survives rotation).
+    function dragBox(box) {
+        let start = null;
+        box.addEventListener('pointerdown', (e) => {
+            const r = box.getBoundingClientRect();
+            start = { x: e.clientX, y: e.clientY, left: r.left, top: r.top, moved: false };
+            delete box.dataset.dragged;
+        });
+        box.addEventListener('pointermove', (e) => {
+            if (!start) return;
+            const dx = e.clientX - start.x, dy = e.clientY - start.y;
+            if (!start.moved && Math.hypot(dx, dy) < 8) return;
+            if (!start.moved) { start.moved = true; try { box.setPointerCapture(e.pointerId); } catch { /* ignore */ } }
+            e.preventDefault();
+            const left = Math.min(Math.max(4, start.left + dx), innerWidth - box.offsetWidth - 4);
+            const top = Math.min(Math.max(4, start.top + dy), innerHeight - box.offsetHeight - 4);
+            box.style.left = left + 'px'; box.style.right = 'auto'; box.style.top = top + 'px';
+        });
+        const end = () => {
+            if (!start) return;
+            if (start.moved) {
+                box.dataset.dragged = '1';
+                setTimeout(() => { delete box.dataset.dragged; }, 400);
+                const r = box.getBoundingClientRect();
+                settings().boxPos = { x: (r.left + r.width) / innerWidth, y: r.top / innerHeight };
+                save();
+            }
+            start = null;
+        };
+        box.addEventListener('pointerup', end);
+        box.addEventListener('pointercancel', end);
+    }
+    // Default: just under SillyTavern's top bar, near the right edge (clear of the theme's side buttons).
+    // After a drag: wherever the user left it.
     function placeBox() {
         const box = document.getElementById('cpm-box');
         if (!box) return;
+        const p = settings().boxPos;
+        if (p && p.x > 0 && p.y >= 0) {
+            box.style.right = 'auto';
+            box.style.left = `${Math.min(Math.max(4, p.x * innerWidth - box.offsetWidth), innerWidth - box.offsetWidth - 4)}px`;
+            box.style.top = `${Math.min(Math.max(4, p.y * innerHeight), innerHeight - box.offsetHeight - 4)}px`;
+            return;
+        }
+        box.style.left = 'auto';
+        box.style.right = '';
         const top = ['top-settings-holder', 'top-bar'].map((id) => document.getElementById(id)).filter(Boolean)
             .map((el) => el.getBoundingClientRect()).filter((r) => r.height > 0 && r.top < innerHeight / 3)
             .reduce((m, r) => Math.max(m, r.bottom), 0);
@@ -576,10 +620,14 @@
         const paintLook = () => {
             el.querySelectorAll('#cpm-look .cpm-seg-btn').forEach((b) => b.classList.toggle('active', b.dataset.v === s.look));
             el.querySelector('.cpm-look-hint').innerHTML = s.look === 'box'
-                ? '숫자와 지금 쓰는 모델만 작게 보여요 · 누르면 다음 항목, 두 번 누르면 자세히'
+                ? '숫자와 지금 쓰는 모델만 작게 보여요 · 누르면 다음 항목, 두 번 누르면 자세히<br>끌어서 옮길 수 있어요 <span class="cpm-link" id="cpm-box-reset">원래 자리로</span>'
                 : '누르면 자세히 · 두 번 누르면 켜 둔 항목을 한 줄씩 전부 보기<br>여러 개 켜 두면 왼쪽 이름표를 눌러 하나씩 넘겨요';
         };
         paintLook();
+        el.querySelector('.cpm-look-hint').addEventListener('click', (e) => {
+            if (e.target.id !== 'cpm-box-reset') return;
+            s.boxPos = null; save(); placeBox();
+        });
         $('cpm-look').addEventListener('click', (e) => {
             const b = e.target.closest('.cpm-seg-btn');
             if (!b) return;

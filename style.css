@@ -98,8 +98,9 @@
 /* ---------- 오른쪽 위 작은 네모 ---------- */
 #cpm-box {
     position: fixed;
-    right: 8px;
+    right: 52px;
     top: 56px;
+    touch-action: none;
     z-index: 3000;
     min-width: 58px;
     padding: 5px 9px 6px;
@@ -115,7 +116,6 @@
     user-select: none;
     -webkit-user-select: none;
     -webkit-tap-highlight-color: transparent;
-    touch-action: manipulation;
     line-height: 1.15;
 }
 #cpm-box .cpm-box-num { font-size: 15px; font-weight: 800; font-variant-numeric: tabular-nums; white-space: nowrap; }
@@ -207,3 +207,4 @@
 #cpm-settings .cpm-title-gap { margin-top: 10px; }
 #cpm-settings .cpm-seg.cpm-seg-2 { grid-template-columns: 1fr 1fr; }
 #cpm-bar .cpm-dday.cpm-dday-pad { visibility: hidden; }
+#cpm-settings .cpm-link { text-decoration: underline; cursor: pointer; color: var(--cpm-ink); }
