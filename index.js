@@ -110,7 +110,7 @@
         const lv = (p) => (p <= 10 ? 'low' : p <= 25 ? 'warn' : '');
         if (k === 'nano') {
             const t = nano.sub ? tightest(nano.sub) : null;
-            if (t) return { pct: t.left, html: `${t.left.toFixed(1)}<small>% ${t.short}</small>`, num: `${t.left.toFixed(0)}<small>% ${t.short}</small>`, level: lv(t.left) };
+            if (t) return { pct: t.left, html: `${t.left.toFixed(1)}<small>% ${t.short}</small>`, num: `${t.left.toFixed(0)}<small>% ${t.short}</small>`, short: `${t.left.toFixed(0)}<small>%</small>`, level: lv(t.left) };
             if (nano.usd != null) return { bal: true, html: usd(nano.usd), num: usd(nano.usd), level: nano.usd <= (Number(s.nanoWarn) || 0) ? 'low' : '' };
             return { err: true, html: escapeHtml(nano.error || '확인 중…'), num: nano.error ? '!' : '…' };
         }
@@ -145,7 +145,6 @@
             t = setTimeout(() => { t = null; single(e); }, 260);
         });
     }
-    async function openDetail() { await Promise.all([refresh(true), refreshNano(true), refreshDs(true)]); showDetail(); }
 
     function ensureBar() {
         let bar = document.getElementById('cpm-bar');
@@ -156,7 +155,7 @@
         bar.id = 'cpm-bar';
         sendForm.parentElement.insertBefore(bar, sendForm);
         tapper(bar,
-            (e) => { if (e.target.closest('.cpm-src-flip') && flipSource()) return; openDetail(); },
+            (e) => { if (e.target.closest('.cpm-src-flip') && flipSource()) return; openPanel(bar); },
             () => { const s = settings(); s.expanded = !s.expanded; save(); render(); });
         return bar;
     }
@@ -167,7 +166,7 @@
         box = document.createElement('div');
         box.id = 'cpm-box';
         document.body.appendChild(box);
-        box.addEventListener('click', () => { if (!box.dataset.dragged) openDetail(); });
+        box.addEventListener('click', () => { if (!box.dataset.dragged) openPanel(box); });
         dragBox(box);
         return box;
     }
@@ -223,11 +222,14 @@
         box.style.top = `${Math.round(top) + 8}px`;
     }
 
-    function render() { renderBar(); renderBox(); paintStatus(); }
+    function render() {
+        renderBar(); renderBox(); paintStatus(); addWandItem();
+        if (!settings().enabled) closePanel(); else if (document.getElementById('cpm-pop')) paintPanel();
+    }
     function renderBar() {
         const s = settings();
         let bar = document.getElementById('cpm-bar');
-        if (!s.enabled || s.look === 'box') { bar?.remove(); return; }
+        if (!s.enabled || isFloat()) { bar?.remove(); return; }
         bar = ensureBar();
         if (!bar) return;
         const list = shownSources();
@@ -251,18 +253,148 @@
         const s = settings();
         let box = document.getElementById('cpm-box');
         const list = shownSources();
-        if (!s.enabled || s.look !== 'box' || !list.length) { box?.remove(); return; }
+        if (!s.enabled || !isFloat() || !list.length) { box?.remove(); return; }
         box = ensureBox();
+        box.dataset.look = s.look;
         box.style.setProperty('--cpm-box-opacity', String(Math.min(100, Math.max(20, Number(s.boxOpacity) || 92)) / 100));
         placeBox();
         // Every switched-on service, one line each: name, then what is left.
-        const full = { main: mainName(), nano: 'NanoGPT', ds: 'DeepSeek' };
+        // The one-line pill uses short names and drops the period label so it fits on a phone.
+        const line = s.look === 'line';
+        const names = line ? { main: mainName(), nano: 'Nano', ds: 'DS' } : { main: mainName(), nano: 'NanoGPT', ds: 'DeepSeek' };
         box.innerHTML = list.map((k) => {
             const r = rowState(k);
             const cls = ['cpm-box-row', r.err ? 'cpm-err' : '', r.level ? 'cpm-' + r.level : ''].filter(Boolean).join(' ');
-            return `<div class="${cls}"><span class="cpm-box-name">${escapeHtml(full[k])}</span><span class="cpm-box-num">${r.num}</span></div>`;
+            return `<div class="${cls}"><span class="cpm-box-name">${escapeHtml(names[k])}</span><span class="cpm-box-num">${line && r.short ? r.short : r.num}</span></div>`;
         }).join('');
     }
+
+    // ---------- 빠른 창: 누르면 뜨는 작은 창 (서비스별 켜기·끄기, 보는 방식, 미터 끄기) ----------
+    const LOOKS = [['box', '박스'], ['line', '한 줄'], ['bar', '입력창 위']];
+    const isFloat = () => settings().look !== 'bar';
+    const SRC_KEYS = { main: 'mainOn', nano: 'nanoOn', ds: 'dsOn' };
+    const hasKey = (k) => (k === 'main' ? !!getKey() && !!settings().relay : k === 'nano' ? !!getNanoKey() : !!getDsKey());
+    const refreshOf = (k) => (k === 'main' ? refresh(true) : k === 'nano' ? refreshNano(true) : refreshDs(true));
+
+    // Small grey line under each service: the details that used to live in the popup.
+    function subLine(k) {
+        if (k === 'main') {
+            const u = state.last;
+            if (!u?.ok) return '';
+            const bits = [];
+            if (u.entitlement) bits.push(`${fmt(u.remaining)} / ${fmt(u.entitlement)}`);
+            const rd = u.reset ? new Date(u.reset) : null;
+            if (rd && !isNaN(rd)) bits.push(`${rd.getMonth() + 1}/${rd.getDate()} 충전`);
+            const bill = nextBilling(settings().subDay);
+            if (bill) bits.push(`결제 ${dday(bill)}`);
+            return bits.join(' · ');
+        }
+        if (k === 'nano') {
+            if (nano.sub) return nano.sub.filter((q) => q.left != null).map((q) => `${q.short} ${q.left.toFixed(0)}%`).join(' · ');
+            return nano.usd != null ? '충전 잔액' : '';
+        }
+        if (k === 'ds') return ds.bal != null ? (ds.avail ? '충전 잔액' : '⚠️ 잔액이 모자라서 지금은 못 써요') : '';
+        return '';
+    }
+
+    let panelAnchor = null;
+    function closePanel() {
+        document.getElementById('cpm-pop')?.remove();
+        panelAnchor = null;
+        document.removeEventListener('pointerdown', outsidePanel, true);
+    }
+    function outsidePanel(e) {
+        const pop = document.getElementById('cpm-pop');
+        if (!pop || pop.contains(e.target) || panelAnchor?.contains(e.target)) return;
+        closePanel();
+    }
+    function openPanel(anchor) {
+        if (document.getElementById('cpm-pop')) { closePanel(); return; }
+        panelAnchor = anchor;
+        const pop = document.createElement('div');
+        pop.id = 'cpm-pop';
+        document.body.appendChild(pop);
+        paintPanel();
+        document.addEventListener('pointerdown', outsidePanel, true);
+        Promise.all([refresh(true), refreshNano(true), refreshDs(true)]).then(paintPanel);
+    }
+    function paintPanel() {
+        const pop = document.getElementById('cpm-pop');
+        if (!pop) return;
+        const s = settings();
+        const full = { main: mainName(), nano: 'NanoGPT', ds: 'DeepSeek' };
+        const rows = ['main', 'nano', 'ds'].map((k) => {
+            const on = s[SRC_KEYS[k]] !== false;
+            const key = hasKey(k);
+            let val = '', cls = '';
+            if (!key) { val = '키 없음'; cls = 'cpm-p-off'; }
+            else if (!on) { val = '꺼짐'; cls = 'cpm-p-off'; }
+            else { const r = rowState(k); val = r.num; cls = r.err ? 'cpm-err' : r.level ? 'cpm-' + r.level : ''; }
+            const sub = key && on ? subLine(k) : !key ? '확장 설정에서 키를 넣어요' : '';
+            return `<div class="cpm-p-row ${cls}">
+                <div class="cpm-p-main"><span class="cpm-p-name">${escapeHtml(full[k])}</span><span class="cpm-p-val">${val}</span></div>
+                ${sub ? `<div class="cpm-p-sub">${escapeHtml(sub)}</div>` : ''}
+                <button type="button" class="cpm-p-switch" role="switch" aria-checked="${on}" data-k="${k}" ${key ? '' : 'disabled'} aria-label="${escapeHtml(full[k])} 켜기/끄기"></button>
+            </div>`;
+        }).join('');
+        const when = state.at ? new Date(state.at).toLocaleTimeString('ko-KR', { hour: 'numeric', minute: '2-digit' }) : '';
+        pop.innerHTML = `
+            <div class="cpm-p-head"><b>크레딧 미터</b><span class="cpm-p-when">${when ? when + ' 확인' : ''}</span><button type="button" class="cpm-p-icon" data-act="refresh" title="지금 확인">↻</button></div>
+            <div class="cpm-p-list">${rows}</div>
+            <div class="cpm-p-label">보는 방식</div>
+            <div class="cpm-p-seg">${LOOKS.map(([v, t]) => `<button type="button" data-look="${v}" aria-pressed="${s.look === v}">${t}</button>`).join('')}</div>
+            <button type="button" class="cpm-p-off-btn" data-act="off">크레딧 미터 끄기</button>
+            <div class="cpm-p-foot">다시 켤 때는 요술봉 메뉴의 「🪙 크레딧 미터」</div>`;
+        pop.onclick = (e) => {
+            const sw = e.target.closest('.cpm-p-switch');
+            if (sw && !sw.disabled) {
+                const k = sw.dataset.k;
+                s[SRC_KEYS[k]] = !(s[SRC_KEYS[k]] !== false);
+                save(); render(); paintPanel();
+                if (s[SRC_KEYS[k]]) refreshOf(k).then(paintPanel);
+                return;
+            }
+            const lk = e.target.closest('[data-look]');
+            if (lk) { s.look = lk.dataset.look; save(); closePanel(); render(); syncSettingsUI(); return; }
+            const act = e.target.closest('[data-act]')?.dataset.act;
+            if (act === 'refresh') Promise.all([refresh(true), refreshNano(true), refreshDs(true)]).then(paintPanel);
+            if (act === 'off') { s.enabled = false; save(); closePanel(); render(); syncSettingsUI(); toastr?.info?.('크레딧 미터를 껐어요. 요술봉 메뉴에서 다시 켤 수 있어요', '🪙 크레딧 미터'); }
+        };
+        placePanel();
+    }
+    // Under the box when it sits high on the screen, above the bar when it sits low.
+    function placePanel() {
+        const pop = document.getElementById('cpm-pop');
+        if (!pop || !panelAnchor?.isConnected) return;
+        const a = panelAnchor.getBoundingClientRect();
+        const w = Math.min(300, innerWidth - 16);
+        pop.style.width = w + 'px';
+        pop.style.left = Math.min(Math.max(8, a.right - w), innerWidth - w - 8) + 'px';
+        if (a.top < innerHeight / 2) { pop.style.top = (a.bottom + 8) + 'px'; pop.style.bottom = 'auto'; }
+        else { pop.style.bottom = (innerHeight - a.top + 8) + 'px'; pop.style.top = 'auto'; }
+    }
+
+    // ---------- 요술봉 메뉴: 미터 전체 켜기·끄기 ----------
+    function addWandItem() {
+        const menu = document.getElementById('extensionsMenu');
+        if (!menu) return;
+        let it = document.getElementById('cpm-wand');
+        if (!it) {
+            it = document.createElement('div');
+            it.id = 'cpm-wand';
+            it.className = 'list-group-item flex-container flexGap5 interactable';
+            it.tabIndex = 0;
+            it.innerHTML = '<span>🪙</span><span class="cpm-wand-text"></span>';
+            it.addEventListener('click', () => {
+                const s = settings();
+                s.enabled = !s.enabled; save(); render(); syncSettingsUI();
+                if (s.enabled) { refresh(true); refreshNano(true); refreshDs(true); }
+            });
+            menu.appendChild(it);
+        }
+        it.querySelector('.cpm-wand-text').textContent = settings().enabled ? '크레딧 미터 끄기' : '크레딧 미터 켜기';
+    }
+    let syncSettingsUI = () => {};
 
     // 다음 구독 결제일 (매달 N일, 그 달에 N일이 없으면 마지막 날)
     function nextBilling(n) {
@@ -548,9 +680,9 @@
             <div class="cpm-card">
               <label class="cpm-line"><span>미터 보이기</span><input type="checkbox" id="cpm-enabled" class="cpm-switch"></label>
               <div class="cpm-title cpm-title-gap">보는 방식</div>
-              <div id="cpm-look" class="cpm-seg cpm-seg-2"><div class="cpm-seg-btn" data-v="bar">입력창 위 막대</div><div class="cpm-seg-btn" data-v="box">오른쪽 위 작은 네모</div></div>
+              <div id="cpm-look" class="cpm-seg cpm-seg-3">${LOOKS.map(([v, t]) => `<div class="cpm-seg-btn" data-v="${v}">${t}</div>`).join('')}</div>
               <div class="cpm-hint cpm-look-hint"></div>
-              <label class="cpm-line cpm-box-only"><span>네모 불투명도</span><span class="cpm-range"><input id="cpm-opacity" type="range" min="20" max="100" step="5"><output id="cpm-opacity-out"></output></span></label>
+              <label class="cpm-line cpm-box-only"><span>불투명도</span><span class="cpm-range"><input id="cpm-opacity" type="range" min="20" max="100" step="5"><output id="cpm-opacity-out"></output></span></label>
             </div>
 
             <div class="cpm-card">
@@ -621,12 +753,19 @@
         $('cpm-main-name').addEventListener('change', (e) => { s.mainName = e.target.value.trim(); save(); paintName(); render(); });
         const paintLook = () => {
             el.querySelectorAll('#cpm-look .cpm-seg-btn').forEach((b) => b.classList.toggle('active', b.dataset.v === s.look));
-            el.querySelectorAll('.cpm-box-only').forEach((x) => { x.style.display = s.look === 'box' ? '' : 'none'; });
-            el.querySelector('.cpm-look-hint').innerHTML = s.look === 'box'
-                ? '켜 둔 서비스마다 남은 양을 한 줄씩 작게 보여요 · 누르면 자세히<br>끌어서 옮길 수 있어요 <span class="cpm-link" id="cpm-box-reset">원래 자리로</span>'
-                : '누르면 자세히 · 두 번 누르면 켜 둔 항목을 한 줄씩 전부 보기<br>여러 개 켜 두면 왼쪽 이름표를 눌러 하나씩 넘겨요';
+            el.querySelectorAll('.cpm-box-only').forEach((x) => { x.style.display = isFloat() ? '' : 'none'; });
+            el.querySelector('.cpm-look-hint').innerHTML = isFloat()
+                ? `오른쪽 위에 ${s.look === 'line' ? '한 줄로' : '서비스마다 한 줄씩'} 떠요 · 누르면 켜기·끄기 창<br>끌어서 옮길 수 있어요 <span class="cpm-link" id="cpm-box-reset">원래 자리로</span>`
+                : '누르면 켜기·끄기 창 · 두 번 누르면 켜 둔 항목 전부 보기<br>여러 개 켜 두면 왼쪽 이름표를 눌러 하나씩 넘겨요';
         };
         paintLook();
+        syncSettingsUI = () => {
+            $('cpm-enabled').checked = !!s.enabled;
+            $('cpm-main-on').checked = s.mainOn !== false;
+            $('cpm-nano-on').checked = s.nanoOn !== false;
+            $('cpm-ds-on').checked = s.dsOn !== false;
+            paintLook();
+        };
         const op = $('cpm-opacity'), opOut = $('cpm-opacity-out');
         op.value = s.boxOpacity ?? 92; opOut.textContent = op.value + '%';
         op.addEventListener('input', () => { s.boxOpacity = Number(op.value); opOut.textContent = op.value + '%'; renderBox(); });
@@ -774,7 +913,11 @@
         document.addEventListener('visibilitychange', () => { if (!document.hidden) { refresh(); refreshNano(); refreshDs(); } });
         // 다른 확장이 입력창 주변을 다시 그려도 막대가 사라지지 않게
         window.addEventListener('resize', placeBox);
-        new MutationObserver(() => { const s = settings(); if (s.enabled && s.look !== 'box' && !document.getElementById('cpm-bar')) render(); })
+        window.addEventListener('resize', placePanel);
+        new MutationObserver(() => {
+            const s = settings();
+            if ((s.enabled && !isFloat() && !document.getElementById('cpm-bar')) || !document.getElementById('cpm-wand')) render();
+        })
             .observe(document.body, { childList: true, subtree: false });
     }
 
