@@ -106,9 +106,14 @@
     }
 
     // What one line shows for a source: { pct, html, num, level, err, dday, bal }
-    // Days left as 「28일」, right-aligned so the numbers line up.
-    const ddHtml = (d) => {
-        const st = 'days'; // 28일 / 8일
+    // Days left as 「D-28」, right-aligned so the ends line up.
+    // Both: the date, then the days left — 「12/26 D-8」.
+    const ddHtml = (d, date) => {
+        const when = date && !isNaN(date) ? `<small class="cpm-dd-date">${date.getMonth() + 1}/${date.getDate()}</small>` : '';
+        return when + ddText(d);
+    };
+    const ddText = (d) => {
+        const st = 'right'; // D-28 / D-8, right-aligned
         const m = /^D-(\d+)$/.exec(d || '');
         if (!m) return escapeHtml(d || '');
         if (st === 'split') return `<span class="cpm-dd-d">D-</span><span class="cpm-dd-n">${m[1]}</span>`;
@@ -133,7 +138,8 @@
         if (k === 'nano') {
             const t = nano.sub ? tightest(nano.sub) : null;
             const end = nano.sub?.end ? dday(nano.sub.end) : '';
-            if (t) return ok({ pct: t.left, n: t.left.toFixed(1), unit: `% ${t.short}`, level: lv(t.left), dday: end });
+            const endDate = nano.sub?.end ? new Date(nano.sub.end) : null;
+            if (t) return ok({ pct: t.left, n: t.left.toFixed(1), unit: `% ${t.short}`, level: lv(t.left), dday: end, ddate: endDate });
             if (nano.usd != null) return ok({ bal: true, n: Number(nano.usd).toFixed(2), pre: '$', unit: '', level: nano.usd <= (Number(s.nanoWarn) || 0) ? 'low' : '' });
             return bad(nano.error || '확인 중…', nano.error ? '!' : '…');
         }
@@ -154,7 +160,7 @@
         if (!u.ok || u.percent == null) return bad('못 읽었어요 (눌러서 자세히)', '!');
         const pct = Math.max(0, Math.min(100, u.percent));
         const bill = nextBilling(s.subDay);
-        return ok({ pct, n: pct.toFixed(1), unit: '%', level: lv(pct), dday: bill ? dday(bill) : '' });
+        return ok({ pct, n: pct.toFixed(1), unit: '%', level: lv(pct), dday: bill ? dday(bill) : '', ddate: bill });
     }
 
     function rowHtml(k, tag, flip, padDday) {
@@ -162,7 +168,7 @@
         if (!r.err && r.unit && r.unit.startsWith('% ')) r.html = `<span class="cpm-n"${r.color ? ` style="color:${r.color}"` : ''}>${r.numHtml}</span><small>%</small>`; // bar: no week/today, more room for the track
         const cls = ['cpm-row', r.err ? 'cpm-err' : '', r.bal || r.nobar ? 'cpm-bal' : '', r.level ? 'cpm-' + r.level : ''].filter(Boolean).join(' ');
         // In the stacked view every row keeps the D-day slot, so the bars line up.
-        const dd = r.dday ? `<span class="cpm-dday${/^D-(DAY|[1-3])$/.test(r.dday) ? ' cpm-dday-soon' : ''}">${ddHtml(r.dday)}</span>`
+        const dd = r.dday ? `<span class="cpm-dday${/^D-(DAY|[1-3])$/.test(r.dday) ? ' cpm-dday-soon' : ''}">${ddHtml(r.dday, r.ddate)}</span>`
             : padDday ? '<span class="cpm-dday cpm-dday-pad">D-00</span>' : '';
         const name = tag ? `<span class="cpm-src${flip ? ' cpm-src-flip' : ''}">${escapeHtml(srcName(k))}</span>` : '';
         return `<div class="${cls}">${name}<span class="cpm-track"><span class="cpm-fill" style="width:${r.pct != null ? r.pct : 0}%"></span></span><span class="cpm-text">${r.html}</span>${dd}</div>`;
@@ -299,7 +305,7 @@
             const r = rowState(k);
             const cls = ['cpm-box-row', r.err ? 'cpm-err' : '', r.level ? 'cpm-' + r.level : ''].filter(Boolean).join(' ');
             return `<div class="${cls}"><span class="cpm-box-name">${escapeHtml(names[k])}</span><span class="cpm-box-num${r.money ? ' cpm-n-money' : ''}"${r.color ? ` style="color:${r.color}"` : ''}>${r.err ? escapeHtml(r.n) : r.numHtml}</span>`
-                + `<span class="cpm-box-unit">${escapeHtml((r.unit || '').replace(/^% .*/, '%'))}</span><span class="cpm-box-dday">${ddHtml(r.dday)}</span></div>`;
+                + `<span class="cpm-box-unit">${escapeHtml((r.unit || '').replace(/^% .*/, '%'))}</span><span class="cpm-box-dday">${ddHtml(r.dday, r.ddate)}</span></div>`;
         }).join('');
     }
 
