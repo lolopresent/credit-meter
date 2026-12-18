@@ -259,10 +259,10 @@
     const fmtTok = (n) => (n >= 1e6 ? (n / 1e6).toFixed(n >= 1e7 ? 0 : 1) + 'M' : n >= 1e4 ? Math.round(n / 1e3) + 'K' : fmt(n));
     // Subscription quotas, in the order to show them. Older accounts report daily/monthly, newer ones input tokens.
     const NANO_QUOTAS = [
-        ['dailyInputTokens', '오늘 (입력 토큰)', '일'],
-        ['weeklyInputTokens', '이번 주 (입력 토큰)', '주'],
-        ['daily', '오늘', '일'],
-        ['monthly', '이번 달', '월'],
+        ['dailyInputTokens', '오늘 (입력 토큰)', '오늘'],
+        ['weeklyInputTokens', '이번 주 (입력 토큰)', '이번 주'],
+        ['daily', '오늘', '오늘'],
+        ['monthly', '이번 달', '이번 달'],
         ['tokens', '토큰', '토큰'],
     ];
     function readSub(j) {
