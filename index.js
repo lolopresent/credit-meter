@@ -39,7 +39,7 @@
         const s = c.extensionSettings[NAME];
         for (const [k, v] of Object.entries(DEFAULTS)) if (s[k] === undefined) s[k] = v;
         if (!EFFORTS.some(([v]) => v === s.effort)) s.effort = 'low';
-        s.look = 'bar'; // the top-right box is gone: always the line above the input
+        if (s.look !== 'box') s.look = 'bar'; // bar = the line above the input, box = the little box at the top right
         return s;
     }
     const save = () => ctx().saveSettingsDebounced();
@@ -96,12 +96,17 @@
         return out;
     }
     const currentSource = (list) => (list.includes(settings().show) ? settings().show : list[0]);
+    // One tap on the line: 기본 → NanoGPT → DeepSeek → 전부 → 기본 … (only the switched-on ones)
     function flipSource() {
         const list = shownSources();
         if (list.length < 2) return false;
         const s = settings();
-        s.show = list[(list.indexOf(currentSource(list)) + 1) % list.length];
-        save(); render();
+        const steps = [...list, 'all'];
+        const cur = s.expanded ? 'all' : currentSource(list);
+        const next = steps[(steps.indexOf(cur) + 1) % steps.length];
+        if (next === 'all') s.expanded = true;
+        else { s.expanded = false; s.show = next; }
+        save(); render(); syncSettingsUI();
         return true;
     }
 
@@ -174,13 +179,21 @@
         return `<div class="${cls}">${name}<span class="cpm-track"><span class="cpm-fill" style="width:${r.pct != null ? r.pct : 0}%"></span></span><span class="cpm-text">${r.html}</span>${dd}</div>`;
     }
 
-    // One tap and two quick taps do different things: wait a moment to tell them apart.
-    function tapper(el, single, double) {
-        let t = null;
-        el.addEventListener('click', (e) => {
-            if (t) { clearTimeout(t); t = null; double(e); return; }
-            t = setTimeout(() => { t = null; single(e); }, 260);
+    // Tap = one thing, press and hold (or right-click) = another.
+    function tapHold(el, tap, hold) {
+        let t = null, held = false, at = null;
+        const stop = () => { clearTimeout(t); t = null; };
+        el.addEventListener('pointerdown', (e) => {
+            held = false; at = { x: e.clientX, y: e.clientY };
+            stop();
+            t = setTimeout(() => { t = null; held = true; navigator.vibrate?.(12); hold(e); }, 480);
         });
+        el.addEventListener('pointermove', (e) => { if (t && at && Math.hypot(e.clientX - at.x, e.clientY - at.y) > 10) stop(); });
+        el.addEventListener('pointerup', stop);
+        el.addEventListener('pointercancel', stop);
+        el.addEventListener('pointerleave', stop);
+        el.addEventListener('contextmenu', (e) => { e.preventDefault(); if (!held) { stop(); held = true; hold(e); } });
+        el.addEventListener('click', (e) => { if (held) { held = false; return; } tap(e); });
     }
 
     function ensureBar() {
@@ -191,11 +204,11 @@
         bar = document.createElement('div');
         bar.id = 'cpm-bar';
         sendForm.parentElement.insertBefore(bar, sendForm);
-        // One tap on the name: next service. One tap elsewhere: the on/off panel.
-        // Two quick taps anywhere: switch between one-at-a-time and all-at-once.
-        tapper(bar,
-            (e) => { if (e.target.closest('.cpm-src-flip') && flipSource()) return; openPanel(bar); },
-            () => { const s = settings(); s.expanded = !s.expanded; save(); closePanel(); render(); syncSettingsUI(); });
+        // Tap: next one (기본 → Nano → DeepSeek → 전부). Press and hold: the on/off panel.
+        // With only one service switched on there is nothing to flip, so a tap opens the panel.
+        tapHold(bar,
+            () => { if (!flipSource()) openPanel(bar); },
+            () => openPanel(bar));
         return bar;
     }
 
@@ -311,6 +324,7 @@
 
     // ---------- 빠른 창: 누르면 뜨는 작은 창 (서비스별 켜기·끄기, 보는 방식, 미터 끄기) ----------
     const VIEWS = [['one', '하나씩'], ['all', '전부 한꺼번에']];
+    const LOOKS = [['bar', '입력창 위'], ['box', '오른쪽 위']];
     const viewOf = (s) => (s.expanded ? 'all' : 'one');
     const isFloat = () => settings().look !== 'bar';
     const SRC_KEYS = { main: 'mainOn', nano: 'nanoOn', ds: 'dsOn' };
@@ -403,8 +417,10 @@
         pop.innerHTML = `
             <div class="cpm-p-head"><b>크레딧 미터</b><span class="cpm-p-when">${when ? when + ' 확인' : ''}</span><button type="button" class="cpm-p-icon" data-act="refresh" title="지금 확인">↻</button></div>
             <div class="cpm-p-list">${rows}</div>
-            <div class="cpm-p-label">보기</div>
-            <div class="cpm-p-seg">${VIEWS.map(([v, t]) => `<button type="button" data-view="${v}" aria-pressed="${viewOf(s) === v}">${t}</button>`).join('')}</div>
+            <div class="cpm-p-label">위치</div>
+            <div class="cpm-p-seg">${LOOKS.map(([v, t]) => `<button type="button" data-look="${v}" aria-pressed="${s.look === v}">${t}</button>`).join('')}</div>
+            ${isFloat() ? '' : `<div class="cpm-p-label">보기 <span class="cpm-p-tip">줄을 누를 때마다 다음으로 넘어가요</span></div>
+            <div class="cpm-p-seg">${VIEWS.map(([v, t]) => `<button type="button" data-view="${v}" aria-pressed="${viewOf(s) === v}">${t}</button>`).join('')}</div>`}
             <button type="button" class="cpm-p-off-btn" data-act="off">크레딧 미터 끄기</button>
             <div class="cpm-p-foot">다시 켤 때는 요술봉 메뉴의 「🪙 크레딧 미터」</div>`;
         pop.onclick = (e) => {
@@ -416,6 +432,8 @@
                 if (s[SRC_KEYS[k]]) refreshOf(k).then(paintPanel);
                 return;
             }
+            const lk = e.target.closest('[data-look]');
+            if (lk) { if (s.look !== lk.dataset.look) { s.look = lk.dataset.look; save(); closePanel(); render(); syncSettingsUI(); } return; }
             const vw = e.target.closest('[data-view]');
             if (vw) { s.expanded = vw.dataset.view === 'all'; save(); render(); syncSettingsUI(); return; }
             const act = e.target.closest('[data-act]')?.dataset.act;
@@ -739,8 +757,12 @@
 
             <div class="cpm-card">
               <label class="cpm-line"><span>미터 보이기</span><input type="checkbox" id="cpm-enabled" class="cpm-switch"></label>
+              <div class="cpm-title cpm-title-gap">위치</div>
+              <div id="cpm-place" class="cpm-seg cpm-seg-2">${LOOKS.map(([v, t]) => `<div class="cpm-seg-btn" data-v="${v}">${t}</div>`).join('')}</div>
+              <div class="cpm-look-only">
               <div class="cpm-title cpm-title-gap">보기</div>
               <div id="cpm-look" class="cpm-seg cpm-seg-2">${VIEWS.map(([v, t]) => `<div class="cpm-seg-btn" data-v="${v}">${t}</div>`).join('')}</div>
+              </div>
               <div class="cpm-hint cpm-look-hint"></div>
             </div>
 
@@ -811,10 +833,12 @@
         $('cpm-main-name').value = s.mainName || '';
         $('cpm-main-name').addEventListener('change', (e) => { s.mainName = e.target.value.trim(); save(); paintName(); render(); });
         const paintLook = () => {
+            el.querySelectorAll('#cpm-place .cpm-seg-btn').forEach((b) => b.classList.toggle('active', b.dataset.v === s.look));
             el.querySelectorAll('#cpm-look .cpm-seg-btn').forEach((b) => b.classList.toggle('active', b.dataset.v === viewOf(s)));
-            el.querySelector('.cpm-look-hint').innerHTML = s.expanded
-                ? '입력창 위에 켜 둔 서비스가 한 줄씩 다 떠요 · 누르면 켜기·끄기 창 · 두 번 누르면 하나씩 보기'
-                : '입력창 위에 하나씩 떠요 · 이름을 누르면 다음 서비스, 나머지를 누르면 켜기·끄기 창 · 두 번 누르면 전부 보기';
+            el.querySelector('.cpm-look-only').hidden = isFloat();
+            el.querySelector('.cpm-look-hint').innerHTML = isFloat()
+                ? '상단 바 아래 작은 박스에 켜 둔 서비스가 다 떠요 · 끌어서 옮기고, 누르면 켜기·끄기 창'
+                : '누를 때마다 기본 → NanoGPT → DeepSeek → 전부 순서로 넘어가요 (켜 둔 것만) · 꾹 누르면 켜기·끄기 창';
         };
         paintLook();
         syncSettingsUI = () => {
@@ -824,6 +848,11 @@
             $('cpm-ds-on').checked = s.dsOn !== false;
             paintLook();
         };
+        $('cpm-place').addEventListener('click', (e) => {
+            const b = e.target.closest('.cpm-seg-btn');
+            if (!b || s.look === b.dataset.v) return;
+            s.look = b.dataset.v; save(); closePanel(); paintLook(); render();
+        });
         $('cpm-look').addEventListener('click', (e) => {
             const b = e.target.closest('.cpm-seg-btn');
             if (!b) return;
@@ -966,7 +995,7 @@
         window.addEventListener('resize', placePanel);
         new MutationObserver(() => {
             const s = settings();
-            if ((s.enabled && !isFloat() && !document.getElementById('cpm-bar')) || !document.getElementById('cpm-wand')) render();
+            if ((s.enabled && (isFloat() ? !document.getElementById('cpm-box') && shownSources().length : !document.getElementById('cpm-bar'))) || !document.getElementById('cpm-wand')) render();
         })
             .observe(document.body, { childList: true, subtree: false });
     }

@@ -203,6 +203,10 @@
 #cpm-pop .cpm-p-seg { display: grid; grid-template-columns: 1fr 1fr; gap: 3px; padding: 3px; border-radius: 12px; background: rgba(90, 95, 110, .1); }
 #cpm-pop .cpm-p-seg button { border: 0; background: transparent; border-radius: 9px; padding: 7px 0; font-size: 12.5px; color: var(--gl-sub); cursor: pointer; }
 #cpm-pop .cpm-p-seg button[aria-pressed=true] { background: rgba(255, 255, 255, .9); color: var(--gl-ink); font-weight: 700; box-shadow: 0 2px 8px rgba(30, 35, 50, .1); }
+#cpm-pop .cpm-p-tip { font-weight: 500; opacity: .8; margin-left: 4px; }
+#cpm-bar { transition: transform .12s ease; }
+#cpm-bar:active { transform: scale(.992); }
+#cpm-settings .cpm-look-only[hidden] { display: none; }
 #cpm-pop .cpm-p-off-btn { display: block; width: 100%; margin-top: 10px; padding: 9px 0; border-radius: 12px; border: 1px solid rgba(194, 79, 79, .25); background: rgba(194, 79, 79, .08); color: var(--gl-low); font-size: 13px; font-weight: 600; cursor: pointer; }
 #cpm-pop .cpm-p-foot { margin-top: 6px; text-align: center; font-size: 10.5px; color: var(--gl-sub); }
 
