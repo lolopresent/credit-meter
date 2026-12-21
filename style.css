@@ -520,3 +520,7 @@
 #cpm-settings select.cpm-sel { padding: 5px 8px; border-radius: 10px; border: 1px solid var(--cpm-line); background: var(--cpm-glass-strong); color: var(--cpm-ink); font: inherit; font-size: .9em; }
 #cpm-settings input[type=date] { padding: 5px 8px; border-radius: 10px; border: 1px solid var(--cpm-line); background: var(--cpm-glass-strong); color: var(--cpm-ink); font: inherit; font-size: .9em; }
 #cpm-settings[data-cpm-mode=dark] select.cpm-sel, #cpm-settings[data-cpm-mode=dark] input[type=date] { background: rgba(255, 255, 255, .06); color-scheme: dark; }
+
+/* 업데이트 알림: 제목·본문 가운데 정렬, 단어 중간에서 안 끊기게 */
+.cpm-whatsnew { text-align: center; word-break: keep-all; }
+.toast:has(.cpm-whatsnew) .toast-title { text-align: center; }
