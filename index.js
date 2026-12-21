@@ -661,15 +661,33 @@
         if (!due.length) return;
         due.forEach((a) => { s.alarmed[a.id] = today; });
         save();
-        const lines = due.map((a) => {
+        showBillAlarm(due);
+    }
+    // 결제일 경고창: 글라스모피즘 창, 닫기(×)·확인 버튼, 바깥 누르기·Esc로도 닫힘
+    function showBillAlarm(due) {
+        document.getElementById('cpm-alarm')?.remove();
+        const wrap = document.createElement('div');
+        wrap.id = 'cpm-alarm';
+        const rows = due.map((a) => {
             const r = S(a.id).d ? rowState(a.id) : null;
-            const left = r && !r.err ? ` · 남은 ${r.pre || ''}${r.n}${r.unit === '%' ? '%' : ''}` : '';
-            return `<div style="margin:6px 0;"><span class="cpm-lamp cpm-lamp-today" style="margin:0 7px 2px 0;"></span><b>${escapeHtml(accName(a))}</b>${a.subDay ? ` <small style="opacity:.6;">(매달 ${a.subDay}일)</small>` : ''}${left}</div>`;
+            const left = r && !r.err ? `<span class="cpm-al-left"${r.color ? ` style="color:${r.color}"` : ''}>${r.pre || ''}${r.n}<small>${r.unit === '%' ? '%' : ''}</small></span>` : '';
+            return `<div class="cpm-al-row"><span class="cpm-al-name">${escapeHtml(accName(a))}${a.subDay ? `<small>매달 ${a.subDay}일</small>` : ''}</span>${left}</div>`;
         }).join('');
-        const html = `<div style="text-align:center;"><div class="cpm-alarm-lamp"></div><h3 style="margin:14px 0 10px;">💳 오늘은 결제일이에요</h3>${lines}<div style="margin-top:10px;font-size:.85em;opacity:.7;">카드 잔액이나 구독 갱신을 확인해 보세요</div></div>`;
-        const popup = ctx().callGenericPopup;
-        if (popup) popup(html, 1 /* TEXT */);
-        else toastr?.warning?.(`오늘은 ${due.map(accName).join(', ')} 결제일이에요`, '🪙 크레딧 미터', { timeOut: 0, extendedTimeOut: 0 });
+        wrap.innerHTML = `<div class="cpm-al-card" role="alertdialog" aria-modal="true" aria-labelledby="cpm-al-title">
+            <button type="button" class="cpm-al-x" aria-label="닫기">×</button>
+            <div class="cpm-al-siren" aria-hidden="true">🚨</div>
+            <div class="cpm-al-title" id="cpm-al-title">오늘은 결제일이에요</div>
+            <div class="cpm-al-list">${rows}</div>
+            <div class="cpm-al-hint">카드 잔액이나 구독 갱신을 확인해 보세요</div>
+            <button type="button" class="cpm-al-ok">확인</button>
+        </div>`;
+        document.body.appendChild(wrap);
+        themeEl(wrap);
+        const close = () => { wrap.remove(); document.removeEventListener('keydown', onKey, true); };
+        const onKey = (e) => { if (e.key === 'Escape') close(); };
+        document.addEventListener('keydown', onKey, true);
+        wrap.addEventListener('click', (e) => { if (e.target === wrap || e.target.closest('.cpm-al-x, .cpm-al-ok')) close(); });
+        wrap.querySelector('.cpm-al-ok').focus();
     }
 
     function schedule() {
