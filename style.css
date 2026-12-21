@@ -493,16 +493,22 @@
 #cpm-alarm .cpm-al-ok:active, #cpm-alarm .cpm-al-x:active { transform: scale(.97); }
 #cpm-alarm .cpm-al-ok:focus { outline: none; } #cpm-alarm .cpm-al-ok:focus-visible { outline: 2px solid color-mix(in srgb, var(--cpm-a, #92a8d1) 70%, transparent); outline-offset: 2px; }
 
-/* 🚨 주변 반짝반짝 */
-#cpm-alarm .cpm-al-sirenbox { position: relative; display: inline-block; padding: 4px 14px 0; }
-#cpm-alarm .cpm-al-spark { position: absolute; font-style: normal; line-height: 1; color: #ffb3b5; text-shadow: 0 0 6px rgba(255, 120, 125, .9); opacity: 0; animation: cpm-spark 1.6s ease-in-out infinite; pointer-events: none; }
-#cpm-alarm .cpm-al-spark.s1 { left: 2px; top: 2px; font-size: 9px; animation-delay: 0s; }
-#cpm-alarm .cpm-al-spark.s2 { right: 0; top: 0; font-size: 11px; animation-delay: .4s; color: #ffe08a; text-shadow: 0 0 6px rgba(255, 210, 90, .9); }
-#cpm-alarm .cpm-al-spark.s3 { left: 6px; bottom: 0; font-size: 7px; animation-delay: .8s; color: #ffe08a; text-shadow: 0 0 6px rgba(255, 210, 90, .9); }
-#cpm-alarm .cpm-al-spark.s4 { right: 4px; bottom: 2px; font-size: 8px; animation-delay: 1.2s; }
-@keyframes cpm-spark { 0%, 100% { opacity: 0; transform: scale(.4) rotate(0deg); } 40% { opacity: 1; transform: scale(1.15) rotate(25deg); } 60% { opacity: .9; transform: scale(1) rotate(40deg); } }
-@media (prefers-reduced-motion: reduce) { #cpm-alarm .cpm-al-spark { animation: none; opacity: .8; } }
 #cpm-alarm { --cpm-al-bg: rgba(255, 255, 255, .95); }
 #cpm-alarm[data-cpm-mode=dark] { --cpm-al-bg: rgba(34, 36, 43, .96); }
 #cpm-alarm .cpm-al-card { background: linear-gradient(160deg, color-mix(in srgb, var(--cpm-a, #92a8d1) 14%, transparent), color-mix(in srgb, var(--cpm-b, #f7cac9) 16%, transparent)), var(--cpm-al-bg); }
-#cpm-alarm .cpm-al-spark.s1 { font-size: 11px; } #cpm-alarm .cpm-al-spark.s2 { font-size: 13px; } #cpm-alarm .cpm-al-spark.s3 { font-size: 9px; } #cpm-alarm .cpm-al-spark.s4 { font-size: 10px; }
+
+/* 경고등 붉은빛: 패널 위쪽에서 사이렌 빛이 번졌다 꺼졌다, 테두리도 붉게 */
+#cpm-alarm .cpm-al-card { overflow: hidden; animation: cpm-al-in .22s cubic-bezier(.2, .9, .3, 1.2), cpm-al-glow 1.2s ease-in-out .22s infinite; }
+#cpm-alarm .cpm-al-card::before {
+    content: ''; position: absolute; inset: 0; pointer-events: none; border-radius: inherit;
+    background: radial-gradient(120% 70% at 50% 0%, rgba(239, 68, 68, .38), rgba(239, 68, 68, .12) 45%, transparent 75%);
+    animation: cpm-al-wash 1.2s ease-in-out infinite;
+}
+#cpm-alarm .cpm-al-card > * { position: relative; }
+#cpm-alarm .cpm-al-x { position: absolute; }
+@keyframes cpm-al-wash { 0%, 100% { opacity: .25; } 50% { opacity: 1; } }
+@keyframes cpm-al-glow {
+    0%, 100% { box-shadow: 0 18px 50px rgba(20, 22, 30, .25), 0 0 0 1px rgba(239, 68, 68, .15), inset 0 1px 0 rgba(255, 255, 255, .6); }
+    50% { box-shadow: 0 18px 50px rgba(20, 22, 30, .25), 0 0 26px 4px rgba(239, 68, 68, .45), 0 0 0 1px rgba(239, 68, 68, .5), inset 0 1px 0 rgba(255, 255, 255, .6); }
+}
+@media (prefers-reduced-motion: reduce) { #cpm-alarm .cpm-al-card, #cpm-alarm .cpm-al-card::before { animation: none; } #cpm-alarm .cpm-al-card::before { opacity: .6; } }
