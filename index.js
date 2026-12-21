@@ -1,6 +1,9 @@
 // 🪙 크레딧 미터 — 입력창 위(또는 오른쪽 위 박스)에 AI 크레딧 남은 양을 보여줌
 (() => {
     const NAME = 'credit_meter';
+    const VERSION = '1.6.0';
+    // 업데이트하면 한 번 보여줄 새 기능
+    const WHATS_NEW = '여러 계정 · OpenRouter 등 서비스 추가 · 충전일/결제일 따로 · 결제일 경고창과 경고등 · 색 6가지와 다크';
     const DEFAULTS = {
         enabled: true,
         everyMin: 5,
@@ -735,7 +738,7 @@
         el.innerHTML = `
         <div class="inline-drawer">
           <div class="inline-drawer-toggle inline-drawer-header">
-            <b>🪙 크레딧 미터</b>
+            <b>🪙 크레딧 미터 <small class="cpm-ver">v${VERSION}</small></b>
             <div class="inline-drawer-icon fa-solid fa-circle-chevron-down down"></div>
           </div>
           <div class="inline-drawer-content">
@@ -1028,6 +1031,16 @@
         data.custom_include_body = (kept ? kept + '\n' : '') + `reasoning_effort: ${e}`;
     }
 
+    // 업데이트 뒤 처음 열 때 한 번: 「v1.6.0으로 업데이트됐어요」
+    function announceUpdate() {
+        const s = settings();
+        const prev = s.seenVersion;
+        s.seenVersion = VERSION;
+        save();
+        if (prev === VERSION || (!prev && !s.accounts.length)) return; // 같은 버전이거나 처음 설치
+        toastr?.info?.(`<b>v${VERSION}</b>로 업데이트됐어요<br><small>${WHATS_NEW}</small>`, '🪙 크레딧 미터', { timeOut: 9000, extendedTimeOut: 3000, escapeHtml: false });
+    }
+
     // ---------- 시작 ----------
     function init() {
         const c = ctx();
@@ -1036,6 +1049,7 @@
         addSettingsUI();
         render();
         refreshAll(true).then(checkBillDay);
+        setTimeout(announceUpdate, 1500);
         schedule();
         const ev = c.eventSource, T = c.event_types || c.eventTypes;
         if (ev && T) {

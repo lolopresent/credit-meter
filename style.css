@@ -511,3 +511,5 @@
 #cpm-alarm .cpm-al-ok { color: #3a3d44; background: #e9ebf0; border: 1px solid rgba(120, 125, 140, .18); box-shadow: none; }
 #cpm-alarm[data-cpm-mode=dark] .cpm-al-ok { color: #e9e9ee; background: rgba(255, 255, 255, .12); border-color: rgba(255, 255, 255, .08); }
 #cpm-alarm .cpm-al-ok:focus-visible { box-shadow: 0 0 0 3px rgba(120, 125, 140, .2); }
+
+#cpm-settings .cpm-ver { font-size: .7em; font-weight: 500; opacity: .5; margin-left: 4px; }
