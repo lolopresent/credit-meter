@@ -12,6 +12,8 @@
         expanded: false,
         palette: 'serenity',
         mode: 'auto',
+        billAlarm: true,
+        alarmed: {},
     };
     const EFFORTS = [
         ['off', 'none'],
@@ -256,8 +258,12 @@
         return n > 0 ? `D-${n}` : 'D-DAY';
     }
     const asDate = (v) => { const d = v ? new Date(v) : null; return d && !isNaN(d) ? d : null; };
-    // The day that matters for an account: the billing day the user set, else the period end the service reports.
+    // 충전일(크레딧 다시 차는 날)과 결제일(돈 나가는 날). 직접 넣은 날이 먼저, 없으면 서비스가 알려주는 날.
+    const refillOf = (a, d) => nextBilling(a.refillDay) || asDate(d?.reset);
     const billOf = (a, d) => nextBilling(a.subDay) || asDate(d?.end);
+    // D-day: 직접 넣은 충전일 → 직접 넣은 결제일 → 서비스가 알려주는 충전일 → 결제일
+    const ddayOf = (a, d) => nextBilling(a.refillDay) || nextBilling(a.subDay) || asDate(d?.reset) || asDate(d?.end);
+    const sameDay = (x, y) => x && y && x.toDateString() === y.toDateString();
     const md = (d) => `${d.getMonth() + 1}/${d.getDate()}`;
     const daysLeft = (d) => { const t = dday(d); return t === 'D-DAY' ? '오늘' : t.replace(/^D-(\d+)$/, '$1일'); };
     const ddHtml = (d, date) => (date ? `<small class="cpm-dd-date">${md(date)}</small>` : '') + escapeHtml(d || '');
@@ -277,8 +283,8 @@
         if (!a) return bad('없는 계정', '!');
         const d = st.d;
         if (!d) return bad(st.error || '확인 중…', st.error ? '!' : '…');
-        const bill = billOf(a, d);
-        const dd = bill ? { dday: dday(bill), ddate: bill } : {};
+        const when = ddayOf(a, d);
+        const dd = when ? { dday: dday(when), ddate: when } : {};
         if (d.kind === 'pct' || d.kind === 'sub') {
             if (d.pct == null) return bad('지금은 못 읽었어요', '!');
             const pct = Math.max(0, Math.min(100, d.pct));
@@ -300,13 +306,14 @@
         const a = accById(id);
         const d = S(id).d;
         if (!a || !d) return null;
-        const bill = billOf(a, d);
-        const billTxt = bill ? `결제 ${md(bill)} · ${daysLeft(bill)}` : '';
+        // 오른쪽 날짜: 둘 다 있고 다르면 「충전 1/1 · 11일 · 결제 1/16」, 하나뿐이거나 같은 날이면 그 하나만
+        const refill = refillOf(a, d), bill = billOf(a, d);
+        const billTxt = refill && bill && !sameDay(refill, bill) ? `충전 ${md(refill)} · ${daysLeft(refill)} · 결제 ${md(bill)}${dday(bill) === 'D-DAY' ? ' 오늘' : ''}`
+            : bill ? `결제 ${md(bill)} · ${daysLeft(bill)}`
+            : refill ? `충전 ${md(refill)} · ${daysLeft(refill)}` : '';
         if (d.kind === 'pct') {
             const left = d.lim ? (d.money ? `${money(d.rem, 'USD')} / ${money(d.lim, 'USD')}` : `${fmt(d.rem)} / ${fmt(d.lim)}`) : '';
-            const rd = asDate(d.reset);
-            const right = billTxt || (rd ? `충전 ${md(rd)} · ${daysLeft(rd)}` : d.limReset ? `${LIMIT_RESET[d.limReset] || d.limReset} 초기화` : '');
-            return { left, right };
+            return { left, right: billTxt || (d.limReset ? `${LIMIT_RESET[d.limReset] || d.limReset} 초기화` : '') };
         }
         if (d.kind === 'sub') {
             const names = { today: '오늘', week: '이번 주', month: '이번 달', tokens: '토큰' };
@@ -630,10 +637,36 @@
     }
     const refreshAll = (manual = false) => Promise.all(accounts().map((a) => refreshAcc(a, manual))).then(() => render());
 
+    // ---------- 결제일 당일 알림 ----------
+    const todayKey = () => { const n = new Date(); return `${n.getFullYear()}-${n.getMonth() + 1}-${n.getDate()}`; };
+    function checkBillDay() {
+        const s = settings();
+        if (!s.enabled || s.billAlarm === false) return;
+        if (!s.alarmed || typeof s.alarmed !== 'object') s.alarmed = {};
+        const today = todayKey();
+        const due = accounts().filter((a) => {
+            if (a.on === false || s.alarmed[a.id] === today) return false;
+            const bill = billOf(a, S(a.id).d);
+            return bill && dday(bill) === 'D-DAY';
+        });
+        if (!due.length) return;
+        due.forEach((a) => { s.alarmed[a.id] = today; });
+        save();
+        const lines = due.map((a) => {
+            const r = S(a.id).d ? rowState(a.id) : null;
+            const left = r && !r.err ? ` · 남은 ${r.pre || ''}${r.n}${r.unit === '%' ? '%' : ''}` : '';
+            return `<div style="margin:6px 0;"><b>${escapeHtml(accName(a))}</b>${a.subDay ? ` <small style="opacity:.6;">(매달 ${a.subDay}일)</small>` : ''}${left}</div>`;
+        }).join('');
+        const html = `<div style="text-align:center;"><div style="font-size:1.6em;">💳</div><h3 style="margin:6px 0 10px;">오늘은 결제일이에요</h3>${lines}<div style="margin-top:10px;font-size:.85em;opacity:.7;">카드 잔액이나 구독 갱신을 확인해 보세요</div></div>`;
+        const popup = ctx().callGenericPopup;
+        if (popup) popup(html, 1 /* TEXT */);
+        else toastr?.warning?.(`오늘은 ${due.map(accName).join(', ')} 결제일이에요`, '🪙 크레딧 미터', { timeOut: 0, extendedTimeOut: 0 });
+    }
+
     function schedule() {
         clearInterval(timer);
         const min = Math.max(1, Number(settings().everyMin) || 5);
-        timer = setInterval(() => { if (!document.hidden) refreshAll(); }, min * 60000);
+        timer = setInterval(() => { if (!document.hidden) { refreshAll(); checkBillDay(); } }, min * 60000);
     }
 
     // ---------- 설정 화면 ----------
@@ -704,6 +737,11 @@
               <div class="cpm-title">보일 항목</div>
               <div id="cpm-toggles"></div>
               <div class="cpm-hint">계정은 맨 아래에서 추가하고 키를 넣어요</div>
+            </div>
+
+            <div class="cpm-card">
+              <label class="cpm-line"><span>결제일 당일 알림</span><input type="checkbox" id="cpm-alarm" class="cpm-switch"></label>
+              <div class="cpm-hint">결제일 아침 처음 열 때 경고창으로 한 번 알려줘요 (하루 한 번)</div>
             </div>
 
             <div class="cpm-card">
@@ -804,7 +842,9 @@
               <div class="cpm-field"><span>이름 <small class="cpm-muted">(막대·박스에 보일 이름)</small></span><input data-f="name" type="text" maxlength="20" placeholder="${escapeHtml(T.def)}"></div>
               ${T.relay ? '<div class="cpm-field"><span>서버 주소</span><input data-f="relay" type="text" placeholder="https://…/v1"></div>' : ''}
               <div class="cpm-field"><span>API 키</span><input data-f="key" type="password" autocomplete="off" placeholder="${escapeHtml(T.keyPh)}"></div>
-              <label class="cpm-line cpm-line-top"><span>결제일 <small class="cpm-muted">(남은 날 표시에 써요)</small></span><span class="cpm-inline">매달 <input data-f="subDay" type="number" min="1" max="31" placeholder="—"> 일</span></label>
+              <label class="cpm-line cpm-line-top"><span>충전일 <small class="cpm-muted">(크레딧 다시 차는 날)</small></span><span class="cpm-inline">매달 <input data-f="refillDay" type="number" min="1" max="31" placeholder="—"> 일</span></label>
+              <label class="cpm-line"><span>결제일 <small class="cpm-muted">(돈 나가는 날)</small></span><span class="cpm-inline">매달 <input data-f="subDay" type="number" min="1" max="31" placeholder="—"> 일</span></label>
+              <div class="cpm-hint">D-day는 충전일 기준 · 하나만 넣으면 그 날로 · 둘 다 비우면 서비스가 알려주는 날</div>
               ${T.bal ? '<label class="cpm-line"><span>잔액이 이 아래면 알림</span><span class="cpm-inline"><span class="cpm-cur">$</span> <input data-f="warn" type="number" min="0" step="0.5"></span></label>' : ''}
               <div class="cpm-hint">${escapeHtml(T.hint)}</div>
               <button type="button" class="cpm-del" data-del="${escapeHtml(a.id)}">이 계정 지우기</button>
@@ -822,6 +862,7 @@
                 if (f('relay')) f('relay').value = a.relay || '';
                 f('key').value = getKey(a.id);
                 f('subDay').value = a.subDay || '';
+                f('refillDay').value = a.refillDay || '';
                 if (f('warn')) f('warn').value = a.warn ?? 2;
             });
             paintAcctStates();
@@ -849,7 +890,7 @@
             if (k === 'key') { setKey(a.id, v); delete live[a.id]; a.peak = 0; }
             else if (k === 'relay') { a.relay = v; delete live[a.id]; }
             else if (k === 'name') a.name = v;
-            else if (k === 'subDay') { const n = Math.round(Number(v)); a.subDay = n >= 1 && n <= 31 ? n : 0; e.target.value = a.subDay || ''; }
+            else if (k === 'subDay' || k === 'refillDay') { const n = Math.round(Number(v)); a[k] = n >= 1 && n <= 31 ? n : 0; e.target.value = a[k] || ''; if (k === 'subDay') checkBillDay(); }
             else if (k === 'warn') { a.warn = Math.max(0, Number(v) || 0); e.target.value = a.warn; }
             save(); paintAcctStates(); paintToggles(); render();
             if (k === 'key' || k === 'relay') refreshAcc(a, true);
@@ -871,7 +912,7 @@
             const type = b.dataset.add;
             const same = accounts().filter((a) => a.type === type).length;
             const id = `${type}_${Date.now().toString(36)}`;
-            s.accounts.push({ id, type, name: same ? `${TYPES[type].def} ${same + 1}` : '', on: true, subDay: 0, warn: TYPES[type].bal ? 2 : undefined, relay: '' });
+            s.accounts.push({ id, type, name: same ? `${TYPES[type].def} ${same + 1}` : '', on: true, subDay: 0, refillDay: 0, warn: TYPES[type].bal ? 2 : undefined, relay: '' });
             save(); paintAccounts(id); render();
             setTimeout(() => el.querySelector(`.cpm-acct[data-id="${id}"] [data-f="${TYPES[type].relay ? 'relay' : 'key'}"]`)?.focus(), 50);
         });
@@ -879,6 +920,8 @@
         // 나머지
         $('cpm-enabled').checked = !!s.enabled;
         $('cpm-enabled').addEventListener('change', (e) => { s.enabled = e.target.checked; save(); render(); if (s.enabled) refreshAll(true); });
+        $('cpm-alarm').checked = s.billAlarm !== false;
+        $('cpm-alarm').addEventListener('change', (e) => { s.billAlarm = e.target.checked; save(); if (s.billAlarm) checkBillDay(); });
         $('cpm-every').value = s.everyMin;
         $('cpm-every').addEventListener('change', (e) => { s.everyMin = Math.max(1, Number(e.target.value) || 5); e.target.value = s.everyMin; save(); schedule(); });
         $('cpm-test').addEventListener('click', () => refreshAll(true));
@@ -962,7 +1005,7 @@
         settings();
         addSettingsUI();
         render();
-        refreshAll(true);
+        refreshAll(true).then(checkBillDay);
         schedule();
         const ev = c.eventSource, T = c.event_types || c.eventTypes;
         if (ev && T) {
@@ -975,7 +1018,7 @@
                 ev.on(T.CHAT_COMPLETION_SETTINGS_READY, guardCache);
             }
         }
-        document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshAll(); });
+        document.addEventListener('visibilitychange', () => { if (!document.hidden) { refreshAll(); checkBillDay(); } });
         window.addEventListener('resize', placeBox);
         window.addEventListener('resize', placePanel);
         // 실리 테마를 바꾸면(자동일 때) 색도 따라가게
