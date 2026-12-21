@@ -143,7 +143,11 @@
                 let subErr = null;
                 try {
                     const sub = readSub(await ask('https://nano-gpt.com/api/subscription/v1/usage', { headers: { 'x-api-key': key } }));
-                    if (sub) return { kind: 'sub', pct: tightest(sub.quotas)?.left ?? null, ...sub };
+                    if (sub) {
+                        let usd = null; // 구독 중이어도 따로 충전해 둔 달러 잔액이 있으면 같이
+                        try { const n = Number((await ask('https://nano-gpt.com/api/check-balance', { method: 'POST', headers: { 'x-api-key': key } }))?.usd_balance); if (Number.isFinite(n)) usd = n; } catch { /* no balance */ }
+                        return { kind: 'sub', pct: tightest(sub.quotas)?.left ?? null, ...sub, usd };
+                    }
                 } catch (e) { subErr = e; }
                 try {
                     const j = await ask('https://nano-gpt.com/api/check-balance', { method: 'POST', headers: { 'x-api-key': key } });
@@ -326,7 +330,9 @@
         }
         if (d.kind === 'sub') {
             const names = { today: '오늘', week: '이번 주', month: '이번 달', tokens: '토큰' };
-            return { left: d.quotas.filter((q) => q.left != null).map((q) => `${names[q.short] || q.short} ${q.left.toFixed(0)}%`).join(' · '), right: billTxt };
+            const q = d.quotas.filter((x) => x.left != null).map((x) => `${names[x.short] || x.short} ${x.left.toFixed(0)}%`);
+            if (d.usd > 0.005) q.push(`잔액 ${money(d.usd, 'USD')}`);
+            return { left: q.join(' · '), right: billTxt };
         }
         if (d.kind === 'bal') {
             const peak = Number(a.peak);
@@ -669,9 +675,7 @@
         const wrap = document.createElement('div');
         wrap.id = 'cpm-alarm';
         const rows = due.map((a) => {
-            const r = S(a.id).d ? rowState(a.id) : null;
-            const left = r && !r.err ? `<span class="cpm-al-left"${r.color ? ` style="color:${r.color}"` : ''}>${r.pre || ''}${r.n}<small>${r.unit === '%' ? '%' : ''}</small></span>` : '';
-            return `<div class="cpm-al-row"><span class="cpm-al-name">${escapeHtml(accName(a))}${a.subDay ? `<small>매달 ${a.subDay}일</small>` : ''}</span>${left}</div>`;
+            return `<div class="cpm-al-row"><span class="cpm-al-name">${escapeHtml(accName(a))}</span>${a.subDay ? `<small>매달 ${a.subDay}일</small>` : ''}</div>`;
         }).join('');
         wrap.innerHTML = `<div class="cpm-al-card" role="alertdialog" aria-modal="true" aria-labelledby="cpm-al-title">
             <button type="button" class="cpm-al-x" aria-label="닫기">×</button>
