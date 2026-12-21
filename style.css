@@ -530,10 +530,13 @@
     backdrop-filter: blur(28px) saturate(180%);
     border: 0.5px solid rgba(255, 255, 255, 0.7);
     position: relative;
-    width: 260px !important;
+    width: fit-content !important;
+    max-width: min(240px, calc(100vw - 24px));
+    margin-left: auto !important;
+    margin-right: auto !important;
     border-radius: 16px !important;
     box-shadow: 0 10px 34px rgba(0, 0, 0, 0.14), 0 1px 3px rgba(0, 0, 0, 0.06), inset 0 1px 0 rgba(255, 255, 255, 0.8) !important;
-    padding: 9px 26px !important;
+    padding: 9px 24px !important;
     color: #1d1d1f !important;
     opacity: 1 !important;
     font-family: -apple-system, BlinkMacSystemFont, "Pretendard", system-ui, sans-serif;
