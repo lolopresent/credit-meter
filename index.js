@@ -1084,7 +1084,7 @@
         s.seenVersion = VERSION;
         save();
         if (prev === VERSION || (!prev && !s.accounts.length)) return; // 같은 버전이거나 처음 설치
-        toastr?.info?.(`<div class="cpm-whatsnew"><b>v${VERSION}</b>로 업데이트됐어요<br><small>${WHATS_NEW}</small></div>`, '🪙 크레딧 미터', { timeOut: 9000, extendedTimeOut: 3000, escapeHtml: false, closeButton: true });
+        toastr?.info?.(`<div class="cpm-whatsnew">${WHATS_NEW}</div>`, `🪙 크레딧 미터 <span class="cpm-new-ver">v${VERSION}</span><span class="cpm-new-tag">NEW</span>`, { timeOut: 9000, extendedTimeOut: 3000, escapeHtml: false, closeButton: true });
     }
 
     // ---------- 시작 ----------
