@@ -530,11 +530,10 @@
     backdrop-filter: blur(28px) saturate(180%);
     border: 0.5px solid rgba(255, 255, 255, 0.7);
     position: relative;
-    overflow: visible !important;
     width: 260px !important;
     border-radius: 16px !important;
     box-shadow: 0 10px 34px rgba(0, 0, 0, 0.14), 0 1px 3px rgba(0, 0, 0, 0.06), inset 0 1px 0 rgba(255, 255, 255, 0.8) !important;
-    padding: 10px 14px !important;
+    padding: 10px 30px !important;
     color: #1d1d1f !important;
     opacity: 1 !important;
     font-family: -apple-system, BlinkMacSystemFont, "Pretendard", system-ui, sans-serif;
@@ -542,9 +541,9 @@
 #toast-container > .toast:has(.cpm-whatsnew) .toast-title { text-align: center; font-weight: 600; font-size: 13px; letter-spacing: -0.01em; margin-bottom: 2px; }
 .cpm-whatsnew { font-size: 12px; line-height: 1.45; }
 .cpm-whatsnew small { display: block; margin-top: 3px; font-size: 11px; line-height: 1.5; color: rgba(29, 29, 31, 0.62); }
-/* 닫기: 맥 알림처럼 왼쪽 위 작은 동그라미 × */
+/* 닫기: 박스 안 오른쪽 위 작은 동그라미 × */
 #toast-container > .toast:has(.cpm-whatsnew) .toast-close-button {
-    position: absolute; top: -6px; left: -6px; right: auto;
+    position: absolute; top: 8px; right: 8px; left: auto;
     width: 20px; height: 20px; padding: 0; margin: 0;
     display: flex; align-items: center; justify-content: center;
     border-radius: 50%; font-size: 13px; line-height: 1; font-weight: 400;
