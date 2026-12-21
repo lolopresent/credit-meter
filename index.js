@@ -3,7 +3,7 @@
     const NAME = 'credit_meter';
     const VERSION = '1.7.1';
     // 업데이트하면 한 번 보여줄 새 기능
-    const WHATS_NEW = '요술봉 메뉴의 「크레딧 미터 끄기」가 다른 확장들처럼 아이콘 줄에 맞춰 나와요';
+    const WHATS_NEW = '요술봉 메뉴의 「크레딧 미터 끄기」가<br>다른 확장처럼 아이콘 줄에 맞춰 나와요';
     const DEFAULTS = {
         enabled: true,
         everyMin: 5,
@@ -1084,7 +1084,7 @@
         s.seenVersion = VERSION;
         save();
         if (prev === VERSION || (!prev && !s.accounts.length)) return; // 같은 버전이거나 처음 설치
-        toastr?.info?.(`<b>v${VERSION}</b>로 업데이트됐어요<br><small>${WHATS_NEW}</small>`, '🪙 크레딧 미터', { timeOut: 9000, extendedTimeOut: 3000, escapeHtml: false });
+        toastr?.info?.(`<b>v${VERSION}</b>로 업데이트됐어요<br><small style="word-break:keep-all">${WHATS_NEW}</small>`, '🪙 크레딧 미터', { timeOut: 9000, extendedTimeOut: 3000, escapeHtml: false });
     }
 
     // ---------- 시작 ----------
