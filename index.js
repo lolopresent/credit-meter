@@ -838,7 +838,7 @@
             <details class="cpm-card cpm-conn cpm-add"${s.accounts.length ? '' : ' open'}>
               <summary><span class="cpm-title">＋ 계정 추가</span></summary>
               <div class="cpm-fold-body">
-                <div class="cpm-chips">${Object.entries(TYPES).map(([t, v]) => `<button type="button" class="cpm-chip" data-add="${t}">${escapeHtml(v.label)}</button>`).join('')}</div>
+                <div class="cpm-chips">${Object.entries(TYPES).sort(([a], [b]) => (a === 'manual') - (b === 'manual')).map(([t, v]) => `<button type="button" class="cpm-chip" data-add="${t}">${escapeHtml(v.label)}</button>`).join('')}</div>
                 <div class="cpm-hint">같은 서비스도 여러 개 넣을 수 있어요 · 이름은 마음대로 · 키는 이 기기 브라우저에만 저장돼요</div>
               </div>
             </details>
