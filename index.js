@@ -3,7 +3,7 @@
     const NAME = 'credit_meter';
     const VERSION = '1.7.1';
     // 업데이트하면 한 번 보여줄 새 기능
-    const WHATS_NEW = '「직접 입력」 계정 추가: 버텍스·AI Studio처럼 잔액을 안 알려주는 곳도 남은 양·만료일을 적어 두고 챙겨요';
+    const WHATS_NEW = '요술봉 메뉴의 「크레딧 미터 끄기」가 다른 확장들처럼 아이콘 줄에 맞춰 나와요';
     const DEFAULTS = {
         enabled: true,
         everyMin: 5,
