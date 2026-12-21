@@ -473,8 +473,8 @@
     position: absolute; top: 7px; right: 7px; width: 22px; height: 22px; padding: 0; border-radius: 50%; line-height: 20px; font-size: 14px;
     color: var(--cpm-sub); background: var(--cpm-track); border: 1px solid var(--cpm-line);
 }
-#cpm-alarm .cpm-al-siren { font-size: 24px; line-height: 1; margin-top: 4px; display: inline-block; animation: cpm-siren 1.1s ease-in-out infinite; filter: drop-shadow(0 4px 10px rgba(229, 72, 77, .45)); }
-@keyframes cpm-siren { 0%, 100% { transform: scale(1); filter: drop-shadow(0 4px 10px rgba(229, 72, 77, .45)); } 50% { transform: scale(1.1); filter: drop-shadow(0 4px 18px rgba(229, 72, 77, .8)); } }
+#cpm-alarm .cpm-al-siren { font-size: 24px; line-height: 1; margin-top: 4px; display: inline-block; animation: cpm-siren 1.1s ease-in-out infinite; filter: drop-shadow(0 2px 4px rgba(229, 72, 77, .2)); }
+@keyframes cpm-siren { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.06); } }
 @media (prefers-reduced-motion: reduce) { #cpm-alarm .cpm-al-siren, #cpm-alarm .cpm-al-card, #cpm-alarm { animation: none; } }
 #cpm-alarm .cpm-al-title { margin: 8px 0 8px; font-size: 14px; font-weight: 800; letter-spacing: -.01em; }
 #cpm-alarm .cpm-al-list { border-radius: 14px; background: var(--cpm-glass); border: 1px solid var(--cpm-edge); text-align: left; }
@@ -501,8 +501,8 @@
 #cpm-alarm .cpm-al-siren { position: relative; z-index: 0; }
 #cpm-alarm .cpm-al-siren::before {
     content: ''; position: absolute; z-index: -1; left: 50%; top: 45%; width: 44px; height: 44px; margin: -22px 0 0 -22px; border-radius: 50%;
-    background: radial-gradient(circle, rgba(255, 70, 70, .42) 0%, rgba(255, 70, 70, .16) 40%, rgba(255, 70, 70, 0) 68%);
+    background: radial-gradient(circle, rgba(255, 90, 90, .2) 0%, rgba(255, 90, 90, .07) 42%, rgba(255, 90, 90, 0) 68%);
     animation: cpm-al-halo 1.1s ease-in-out infinite; pointer-events: none;
 }
-@keyframes cpm-al-halo { 0%, 100% { opacity: .25; transform: scale(.7); } 50% { opacity: .9; transform: scale(1.05); } }
+@keyframes cpm-al-halo { 0%, 100% { opacity: .3; transform: scale(.75); } 50% { opacity: .8; transform: scale(1.05); } }
 @media (prefers-reduced-motion: reduce) { #cpm-alarm .cpm-al-siren::before { animation: none; opacity: .6; } }
