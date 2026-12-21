@@ -3,7 +3,7 @@
     const NAME = 'credit_meter';
     const VERSION = '1.7.1';
     // 업데이트하면 한 번 보여줄 새 기능
-    const WHATS_NEW = '요술봉 메뉴의 「크레딧 미터 끄기」가<br>다른 확장처럼 아이콘 줄에 맞춰 나와요';
+    const WHATS_NEW = '요술봉 메뉴 항목이 아이콘 줄에 맞춰졌어요';
     const DEFAULTS = {
         enabled: true,
         everyMin: 5,
