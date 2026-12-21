@@ -18,6 +18,7 @@
         billAlarm: true,
         lampOn: true,
         lowAlert: true,
+        updateNote: true,
         alarmed: {},
     };
     const EFFORTS = [
@@ -808,6 +809,7 @@
               <label class="cpm-line"><span>결제일 경고창 <small class="cpm-muted">당일 처음 열 때 한 번</small></span><input type="checkbox" id="cpm-billalarm" class="cpm-switch"></label>
               <label class="cpm-line"><span>경고등 <small class="cpm-muted">결제일 3일 전부터 🟠 · 당일 🔴</small></span><input type="checkbox" id="cpm-lamp" class="cpm-switch"></label>
               <label class="cpm-line"><span>크레딧 부족 알림 <small class="cpm-muted">25%·10%·잔액</small></span><input type="checkbox" id="cpm-lowalert" class="cpm-switch"></label>
+              <label class="cpm-line"><span>업데이트 알림 <small class="cpm-muted">새 버전 처음 열 때 한 번</small></span><input type="checkbox" id="cpm-updatenote" class="cpm-switch"></label>
             </div>
 
             <div class="cpm-card">
@@ -1000,6 +1002,8 @@
         $('cpm-lamp').addEventListener('change', (e) => { s.lampOn = e.target.checked; save(); render(); });
         $('cpm-lowalert').checked = s.lowAlert !== false;
         $('cpm-lowalert').addEventListener('change', (e) => { s.lowAlert = e.target.checked; save(); });
+        $('cpm-updatenote').checked = s.updateNote !== false;
+        $('cpm-updatenote').addEventListener('change', (e) => { s.updateNote = e.target.checked; save(); });
         $('cpm-every').value = s.everyMin;
         $('cpm-every').addEventListener('change', (e) => { s.everyMin = Math.max(1, Number(e.target.value) || 5); e.target.value = s.everyMin; save(); schedule(); });
         $('cpm-test').addEventListener('click', () => refreshAll(true));
@@ -1084,6 +1088,7 @@
         s.seenVersion = VERSION;
         save();
         if (prev === VERSION || (!prev && !s.accounts.length)) return; // 같은 버전이거나 처음 설치
+        if (s.updateNote === false) return; // 설정에서 끔
         toastr?.info?.(`<div class="cpm-whatsnew">${WHATS_NEW}</div>`, `🪙 크레딧 미터 <span class="cpm-new-ver">v${VERSION}</span><span class="cpm-new-tag">NEW</span>`, { timeOut: 9000, extendedTimeOut: 3000, escapeHtml: false, closeButton: true });
     }
 
