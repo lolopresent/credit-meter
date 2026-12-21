@@ -4,15 +4,11 @@
     const VERSION = '1.7.2';
     // 업데이트하면 한 번 보여줄 새 기능
     const WHATS_NEW = '계정 추가 접기 · 업데이트 내역 보기';
-    // 설정 맨 아래 「업데이트 내역」 (최신이 위)
+    // 설정 맨 아래 「업데이트 내역」 (최신이 위, 최근 3개만 보임)
     const CHANGELOG = [
         ['1.7.2', '계정 추가를 접어 두기, 설정 맨 아래 업데이트 내역'],
         ['1.7.1', '요술봉 메뉴 아이콘 줄 맞춤, 업데이트 알림 새 디자인·끄기'],
         ['1.7.0', '「직접 입력」 계정: 남은 양·처음 양·단위·만료일 적어 두기, 만료일 경고'],
-        ['1.6.1', '알림 하나씩 끄기(경고창·경고등·부족 알림)'],
-        ['1.6.0', '설정 제목에 버전 표시, 업데이트 알림'],
-        ['1.5.0', '충전일·결제일 따로, 결제일 경고창·경고등'],
-        ['1.4.0', '계정 여러 개, OpenRouter·Kimi·SiliconFlow, 색 6가지·다크'],
     ];
     const DEFAULTS = {
         enabled: true,
@@ -849,7 +845,7 @@
 
             <details class="cpm-card cpm-conn cpm-log">
               <summary><span class="cpm-title">업데이트 내역 <small class="cpm-log-now">v${VERSION}</small></span></summary>
-              <ol class="cpm-log-list">${CHANGELOG.map(([v, t]) => `<li><span class="cpm-log-v">v${v}</span><span class="cpm-log-t">${escapeHtml(t)}</span></li>`).join('')}</ol>
+              <ol class="cpm-log-list">${CHANGELOG.slice(0, 3).map(([v, t]) => `<li><span class="cpm-log-v">v${v}</span><span class="cpm-log-t">${escapeHtml(t)}</span></li>`).join('')}</ol>
             </details>
           </div>
         </div>`;
