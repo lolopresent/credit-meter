@@ -513,3 +513,6 @@
 #cpm-alarm .cpm-al-ok:focus-visible { box-shadow: 0 0 0 3px rgba(120, 125, 140, .2); }
 
 #cpm-settings .cpm-ver { font-size: .7em; font-weight: 500; opacity: .5; margin-left: 4px; }
+
+#cpm-alarm .cpm-al-off { display: block; width: 100%; margin-top: 6px; padding: 4px 0; border: 0; background: transparent; font-size: 11px; color: var(--cpm-sub); text-decoration: underline; text-underline-offset: 2px; }
+#cpm-settings .cpm-alerts .cpm-line small.cpm-muted { display: block; margin-top: 1px; }

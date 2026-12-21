@@ -1,9 +1,9 @@
 // 🪙 크레딧 미터 — 입력창 위(또는 오른쪽 위 박스)에 API 크레딧 남은 양을 보여줌
 (() => {
     const NAME = 'credit_meter';
-    const VERSION = '1.6.0';
+    const VERSION = '1.6.1';
     // 업데이트하면 한 번 보여줄 새 기능
-    const WHATS_NEW = '여러 계정 · OpenRouter 등 서비스 추가 · 충전일/결제일 따로 · 결제일 경고창과 경고등 · 색 6가지와 다크';
+    const WHATS_NEW = '알림을 하나씩 끌 수 있어요: 결제일 경고창 · 경고등 · 크레딧 부족 알림 (설정 「알림」 칸)';
     const DEFAULTS = {
         enabled: true,
         everyMin: 5,
@@ -16,6 +16,8 @@
         palette: 'serenity',
         mode: 'auto',
         billAlarm: true,
+        lampOn: true,
+        lowAlert: true,
         alarmed: {},
     };
     const EFFORTS = [
@@ -274,7 +276,7 @@
     // 경고등: 결제일 당일 = 빨강(깜빡), 1~3일 전 = 주황
     function lampOf(id) {
         const a = accById(id);
-        if (!a) return '';
+        if (!a || settings().lampOn === false) return '';
         const t = dday(billOf(a, S(id).d));
         if (t === 'D-DAY') return '<span class="cpm-lamp cpm-lamp-today" title="오늘 결제일"></span>';
         const m = /^D-([1-3])$/.exec(t);
@@ -626,7 +628,7 @@
 
     // ---------- 가져오기 ----------
     function warnIfCrossed(prev, now, what) {
-        if (prev == null || now == null) return;
+        if (prev == null || now == null || settings().lowAlert === false) return;
         for (const t of [25, 10]) if (prev > t && now <= t) toastr?.warning?.(`${what} ${t}% 아래로 내려갔어요`, '🪙 크레딧 미터');
     }
     async function refreshAcc(a, manual = false) {
@@ -644,7 +646,7 @@
                 // The balance went up (a top-up) or there is no reference yet: this is the new "full".
                 if (!(Number(a.peak) > 0) || d.bal > Number(a.peak) + 0.005 || a.peakCur !== d.cur) { a.peak = d.bal; a.peakCur = d.cur; save(); }
                 const t = Number(a.warn) || 0;
-                if (prev?.kind === 'bal' && t > 0 && prev.bal > t && d.bal <= t) toastr?.warning?.(`${name} 잔액이 ${money(t, d.cur)} 아래로 내려갔어요`, '🪙 크레딧 미터');
+                if (settings().lowAlert !== false && prev?.kind === 'bal' && t > 0 && prev.bal > t && d.bal <= t) toastr?.warning?.(`${name} 잔액이 ${money(t, d.cur)} 아래로 내려갔어요`, '🪙 크레딧 미터');
             } else if (d.pct != null) warnIfCrossed(prev?.pct, d.pct, `${name} 남은 양이`);
         } catch (e) {
             st.error = (e instanceof TypeError ? '브라우저가 직접 연결을 막았어요' : String(e.message || e)).slice(0, 120);
@@ -687,13 +689,21 @@
             <div class="cpm-al-list">${rows}</div>
             <div class="cpm-al-hint">카드 잔액이나 구독 갱신을 확인해 보세요</div>
             <button type="button" class="cpm-al-ok">확인</button>
+            <button type="button" class="cpm-al-off">결제일 경고창 그만 띄우기</button>
         </div>`;
         document.body.appendChild(wrap);
         themeEl(wrap);
         const close = () => { wrap.remove(); document.removeEventListener('keydown', onKey, true); };
         const onKey = (e) => { if (e.key === 'Escape') close(); };
         document.addEventListener('keydown', onKey, true);
-        wrap.addEventListener('click', (e) => { if (e.target === wrap || e.target.closest('.cpm-al-x, .cpm-al-ok')) close(); });
+        wrap.addEventListener('click', (e) => {
+            if (e.target.closest('.cpm-al-off')) {
+                settings().billAlarm = false; save(); syncSettingsUI(); close();
+                toastr?.info?.('결제일 경고창을 껐어요. 설정의 「알림」에서 다시 켤 수 있어요', '🪙 크레딧 미터');
+                return;
+            }
+            if (e.target === wrap || e.target.closest('.cpm-al-x, .cpm-al-ok')) close();
+        });
     }
 
     function schedule() {
@@ -772,9 +782,11 @@
               <div class="cpm-hint">계정은 맨 아래에서 추가하고 키를 넣어요</div>
             </div>
 
-            <div class="cpm-card">
-              <label class="cpm-line"><span>결제일 당일 알림</span><input type="checkbox" id="cpm-alarm" class="cpm-switch"></label>
-              <div class="cpm-hint">결제일 아침 처음 열 때 경고창으로 한 번 알려줘요 (하루 한 번)</div>
+            <div class="cpm-card cpm-alerts">
+              <div class="cpm-title">알림</div>
+              <label class="cpm-line"><span>결제일 경고창 <small class="cpm-muted">당일 처음 열 때 한 번</small></span><input type="checkbox" id="cpm-billalarm" class="cpm-switch"></label>
+              <label class="cpm-line"><span>경고등 <small class="cpm-muted">결제일 3일 전부터 🟠 · 당일 🔴</small></span><input type="checkbox" id="cpm-lamp" class="cpm-switch"></label>
+              <label class="cpm-line"><span>크레딧 부족 알림 <small class="cpm-muted">25%·10%·잔액</small></span><input type="checkbox" id="cpm-lowalert" class="cpm-switch"></label>
             </div>
 
             <div class="cpm-card">
@@ -953,8 +965,12 @@
         // 나머지
         $('cpm-enabled').checked = !!s.enabled;
         $('cpm-enabled').addEventListener('change', (e) => { s.enabled = e.target.checked; save(); render(); if (s.enabled) refreshAll(true); });
-        $('cpm-alarm').checked = s.billAlarm !== false;
-        $('cpm-alarm').addEventListener('change', (e) => { s.billAlarm = e.target.checked; save(); if (s.billAlarm) checkBillDay(); });
+        $('cpm-billalarm').checked = s.billAlarm !== false;
+        $('cpm-billalarm').addEventListener('change', (e) => { s.billAlarm = e.target.checked; save(); if (s.billAlarm) checkBillDay(); });
+        $('cpm-lamp').checked = s.lampOn !== false;
+        $('cpm-lamp').addEventListener('change', (e) => { s.lampOn = e.target.checked; save(); render(); });
+        $('cpm-lowalert').checked = s.lowAlert !== false;
+        $('cpm-lowalert').addEventListener('change', (e) => { s.lowAlert = e.target.checked; save(); });
         $('cpm-every').value = s.everyMin;
         $('cpm-every').addEventListener('change', (e) => { s.everyMin = Math.max(1, Number(e.target.value) || 5); e.target.value = s.everyMin; save(); schedule(); });
         $('cpm-test').addEventListener('click', () => refreshAll(true));
@@ -970,6 +986,7 @@
 
         syncSettingsUI = () => {
             $('cpm-enabled').checked = !!s.enabled;
+            $('cpm-billalarm').checked = s.billAlarm !== false;
             paintLook(); paintTheme(); paintToggles(); paintAcctStates();
         };
         paintLook(); paintTheme(); paintEffort(); paintAccounts();
