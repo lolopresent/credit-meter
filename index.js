@@ -1,7 +1,7 @@
 // 🪙 크레딧 미터 — 입력창 위(또는 오른쪽 위 박스)에 API 크레딧 남은 양을 보여줌
 (() => {
     const NAME = 'credit_meter';
-    const VERSION = '1.7.0';
+    const VERSION = '1.7.1';
     // 업데이트하면 한 번 보여줄 새 기능
     const WHATS_NEW = '「직접 입력」 계정 추가: 버텍스·AI Studio처럼 잔액을 안 알려주는 곳도 남은 양·만료일을 적어 두고 챙겨요';
     const DEFAULTS = {
@@ -590,7 +590,7 @@
             ${isFloat() ? '' : `<div class="cpm-p-label">보기 <span class="cpm-p-tip">줄을 누를 때마다 다음으로 넘어가요</span></div>
             <div class="cpm-p-seg">${VIEWS.map(([v, t]) => `<button type="button" data-view="${v}" aria-pressed="${viewOf(s) === v}">${t}</button>`).join('')}</div>`}
             <button type="button" class="cpm-p-off-btn" data-act="off">크레딧 미터 끄기</button>
-            <div class="cpm-p-foot">다시 켤 때는 요술봉 메뉴의 「🪙 크레딧 미터」</div>`;
+            <div class="cpm-p-foot">다시 켤 때는 요술봉 메뉴의 「크레딧 미터 켜기」</div>`;
         pop.onclick = (e) => {
             const sw = e.target.closest('.cpm-p-switch');
             if (sw && !sw.disabled) {
@@ -633,7 +633,8 @@
             it.id = 'cpm-wand';
             it.className = 'list-group-item flex-container flexGap5 interactable';
             it.tabIndex = 0;
-            it.innerHTML = '<span>🪙</span><span class="cpm-wand-text"></span>';
+            // 다른 확장과 같은 구조: 아이콘 칸(extensionsMenuExtensionButton) + 글자
+            it.innerHTML = '<div class="fa-solid fa-coins extensionsMenuExtensionButton"></div><span class="cpm-wand-text"></span>';
             it.addEventListener('click', () => {
                 const s = settings();
                 s.enabled = !s.enabled; save(); render(); syncSettingsUI();
