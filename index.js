@@ -1,9 +1,9 @@
 // 🪙 크레딧 미터 — 입력창 위(또는 오른쪽 위 박스)에 API 크레딧 남은 양을 보여줌
 (() => {
     const NAME = 'credit_meter';
-    const VERSION = '1.6.1';
+    const VERSION = '1.7.0';
     // 업데이트하면 한 번 보여줄 새 기능
-    const WHATS_NEW = '알림을 하나씩 끌 수 있어요: 결제일 경고창 · 경고등 · 크레딧 부족 알림 (설정 「알림」 칸)';
+    const WHATS_NEW = '「직접 입력」 계정 추가: 버텍스·AI Studio처럼 잔액을 안 알려주는 곳도 남은 양·만료일을 적어 두고 챙겨요';
     const DEFAULTS = {
         enabled: true,
         everyMin: 5,
@@ -69,6 +69,9 @@
     // ---------- 서비스 종류 ----------
     const sym = (cur) => (cur === 'CNY' ? '¥' : '$');
     const money = (n, cur) => sym(cur) + Number(n).toFixed(2);
+    // 직접 입력 계정의 단위: $ · ¥ · ₩ · 없음
+    const fmtAmt = (n, u) => (u === '₩' ? '₩' + (n >= 10000 ? `${+(n / 10000).toFixed(1)}만` : Math.round(n).toLocaleString('ko-KR')) : u ? u + Number(n).toFixed(2) : (Math.round(n * 100) / 100).toLocaleString('ko-KR'));
+    const amt = (n, d) => (d.unit !== undefined ? fmtAmt(n, d.unit) : money(n, d.cur));
     const fmt = (n) => (n == null ? '?' : Math.round(n).toLocaleString('ko-KR'));
     const fmtTok = (n) => (n >= 1e6 ? (n / 1e6).toFixed(n >= 1e7 ? 0 : 1) + 'M' : n >= 1e4 ? Math.round(n / 1e3) + 'K' : fmt(n));
     const bearer = (key) => ({ authorization: `Bearer ${key}`, accept: 'application/json' });
@@ -193,6 +196,17 @@
                 return { kind: 'bal', bal, cur: 'USD', avail: bal > 0 };
             },
         },
+        manual: {
+            label: '직접 입력', def: '직접 입력', nokey: true, bal: true,
+            hint: '키 없이 숫자를 직접 적어 두는 계정이에요 (버텍스·AI Studio처럼 잔액을 알려주지 않는 곳) · 콘솔에서 확인하고 가끔 남은 양만 고쳐 주세요',
+            async fetch(a) {
+                const left = Number(a.manLeft), total = Number(a.manTotal), unit = a.manUnit ?? '$';
+                if (!(a.manLeft !== '' && a.manLeft != null && Number.isFinite(left))) throw new Error('남은 양을 적어 주세요');
+                const expire = a.manExpire || null;
+                if (total > 0) return { kind: 'pct', pct: Math.max(0, Math.min(100, (left / total) * 100)), rem: left, lim: total, unit, expire };
+                return { kind: 'bal', bal: left, unit, expire };
+            },
+        },
         silicon: {
             label: 'SiliconFlow', def: 'SiliconFlow', keyPh: 'sk-...', bal: true,
             hint: 'SiliconFlow(siliconflow.cn) 잔액 · 위안(¥)으로 보여요',
@@ -219,7 +233,7 @@
     const accounts = () => settings().accounts.filter((a) => TYPES[a.type]);
     const accById = (id) => accounts().find((a) => a.id === id);
     const accName = (a) => String(a.name || '').trim() || TYPES[a.type].def;
-    const hasKey = (a) => !!getKey(a.id) && (!TYPES[a.type].relay || !!a.relay);
+    const hasKey = (a) => !!TYPES[a.type]?.nokey || (!!getKey(a.id) && (!TYPES[a.type].relay || !!a.relay));
     const ready = (a) => a.on !== false && hasKey(a);
     const shownSources = () => accounts().filter(ready).map((a) => a.id);
 
@@ -269,9 +283,9 @@
     const asDate = (v) => { const d = v ? new Date(v) : null; return d && !isNaN(d) ? d : null; };
     // 충전일(크레딧 다시 차는 날)과 결제일(돈 나가는 날). 직접 넣은 날이 먼저, 없으면 서비스가 알려주는 날.
     const refillOf = (a, d) => nextBilling(a.refillDay) || asDate(d?.reset);
-    const billOf = (a, d) => nextBilling(a.subDay) || asDate(d?.end);
+    const billOf = (a, d) => nextBilling(a.subDay) || asDate(d?.end) || asDate(d?.expire);
     // D-day: 직접 넣은 충전일 → 직접 넣은 결제일 → 서비스가 알려주는 충전일 → 결제일
-    const ddayOf = (a, d) => nextBilling(a.refillDay) || nextBilling(a.subDay) || asDate(d?.reset) || asDate(d?.end);
+    const ddayOf = (a, d) => nextBilling(a.refillDay) || nextBilling(a.subDay) || asDate(d?.reset) || asDate(d?.end) || asDate(d?.expire);
     const sameDay = (x, y) => x && y && x.toDateString() === y.toDateString();
     // 경고등: 결제일 당일 = 빨강(깜빡), 1~3일 전 = 주황
     function lampOf(id) {
@@ -313,7 +327,9 @@
             const peak = Number(a.peak) || d.bal;
             const pct = peak > 0 ? Math.max(0, Math.min(100, (d.bal / peak) * 100)) : 0;
             const low = d.avail === false || d.bal <= (Number(a.warn) || 0);
-            return ok({ pct, nobar: true, n: Number(d.bal).toFixed(2), pre: sym(d.cur), unit: '', level: low ? 'low' : lv(pct), ...dd });
+            const shown = d.unit !== undefined ? fmtAmt(d.bal, d.unit) : sym(d.cur) + Number(d.bal).toFixed(2);
+            const pre = d.unit !== undefined ? (d.unit || '') : sym(d.cur);
+            return ok({ pct, nobar: true, n: pre ? shown.slice(pre.length) : shown, pre, unit: '', level: low ? 'low' : lv(pct), ...dd });
         }
         if (d.kind === 'used') return ok({ bal: true, n: Number(d.used).toFixed(2), pre: sym(d.cur), unit: '씀', ...dd });
         return bad('못 읽었어요', '!');
@@ -329,9 +345,12 @@
         const billTxt = refill && bill && !sameDay(refill, bill) ? `충전 ${md(refill)} · ${daysLeft(refill)} · 결제 ${md(bill)}${dday(bill) === 'D-DAY' ? ' 오늘' : ''}`
             : bill ? `결제 ${md(bill)} · ${daysLeft(bill)}`
             : refill ? `충전 ${md(refill)} · ${daysLeft(refill)}` : '';
+        const exp = asDate(d.expire);
+        const expTxt = exp ? `만료 ${md(exp)} · ${daysLeft(exp)}` : '';
+        const right0 = !a.subDay && !a.refillDay && exp ? expTxt : billTxt;
         if (d.kind === 'pct') {
-            const left = d.lim ? (d.money ? `${money(d.rem, 'USD')} / ${money(d.lim, 'USD')}` : `${fmt(d.rem)} / ${fmt(d.lim)}`) : '';
-            return { left, right: billTxt || (d.limReset ? `${LIMIT_RESET[d.limReset] || d.limReset} 초기화` : '') };
+            const left = d.lim ? (d.unit !== undefined ? `${fmtAmt(d.rem, d.unit)} / ${fmtAmt(d.lim, d.unit)}` : d.money ? `${money(d.rem, 'USD')} / ${money(d.lim, 'USD')}` : `${fmt(d.rem)} / ${fmt(d.lim)}`) : '';
+            return { left, right: right0 || (d.limReset ? `${LIMIT_RESET[d.limReset] || d.limReset} 초기화` : '') };
         }
         if (d.kind === 'sub') {
             const names = { today: '오늘', week: '이번 주', month: '이번 달', tokens: '토큰' };
@@ -341,7 +360,7 @@
         }
         if (d.kind === 'bal') {
             const peak = Number(a.peak);
-            return { left: peak > 0 ? `충전 ${money(peak, d.cur)}` : '충전 잔액', right: d.avail === false ? '잔액 부족' : billTxt };
+            return { left: d.unit !== undefined ? '직접 적은 남은 양' : peak > 0 ? `충전 ${money(peak, d.cur)}` : '충전 잔액', right: d.avail === false ? '잔액 부족' : right0 };
         }
         if (d.kind === 'used') return { left: '한도 없는 키 · 지금까지 쓴 금액', right: billTxt };
         return null;
@@ -680,12 +699,13 @@
         const wrap = document.createElement('div');
         wrap.id = 'cpm-alarm';
         const rows = due.map((a) => {
-            return `<div class="cpm-al-row"><span class="cpm-al-name">${escapeHtml(accName(a))}</span>${a.subDay ? `<small>매달 ${a.subDay}일</small>` : ''}</div>`;
+            const why = a.subDay ? `매달 ${a.subDay}일` : S(a.id).d?.expire ? '크레딧 만료' : '구독 결제';
+            return `<div class="cpm-al-row"><span class="cpm-al-name">${escapeHtml(accName(a))}</span><small>${why}</small></div>`;
         }).join('');
         wrap.innerHTML = `<div class="cpm-al-card" role="alertdialog" aria-modal="true" aria-labelledby="cpm-al-title">
             <button type="button" class="cpm-al-x" aria-label="닫기">×</button>
             <div class="cpm-al-siren" aria-hidden="true">🚨</div>
-            <div class="cpm-al-title" id="cpm-al-title">오늘은 결제일이에요</div>
+            <div class="cpm-al-title" id="cpm-al-title">${due.every((a) => !a.subDay && S(a.id).d?.expire) ? '오늘 크레딧이 만료돼요' : '오늘은 결제일이에요'}</div>
             <div class="cpm-al-list">${rows}</div>
             <div class="cpm-al-hint">카드 잔액이나 구독 갱신을 확인해 보세요</div>
             <button type="button" class="cpm-al-ok">확인</button>
@@ -872,7 +892,7 @@
 
         // 계정 카드
         const stateOf = (a) => {
-            if (!getKey(a.id)) return ['키 없음', false];
+            if (!TYPES[a.type].nokey && !getKey(a.id)) return ['키 없음', false];
             if (TYPES[a.type].relay && !a.relay) return ['주소 필요', false];
             if (a.on === false) return ['꺼짐', false];
             const st = S(a.id);
@@ -886,7 +906,11 @@
               <summary><span class="cpm-title cpm-acct-name"></span><span class="cpm-acct-type">${escapeHtml(T.label)}</span><span class="cpm-conn-state"></span></summary>
               <div class="cpm-field"><span>이름 <small class="cpm-muted">(막대·박스에 보일 이름)</small></span><input data-f="name" type="text" maxlength="20" placeholder="${escapeHtml(T.def)}"></div>
               ${T.relay ? '<div class="cpm-field"><span>서버 주소</span><input data-f="relay" type="text" placeholder="https://…/v1"></div>' : ''}
-              <div class="cpm-field"><span>API 키</span><input data-f="key" type="password" autocomplete="off" placeholder="${escapeHtml(T.keyPh)}"></div>
+              ${T.nokey ? `<label class="cpm-line cpm-line-top"><span>남은 양</span><span class="cpm-inline"><input data-f="manLeft" type="number" min="0" step="any" placeholder="0" style="width:84px"></span></label>
+              <label class="cpm-line"><span>처음 양 <small class="cpm-muted">(넣으면 %로)</small></span><span class="cpm-inline"><input data-f="manTotal" type="number" min="0" step="any" placeholder="—" style="width:84px"></span></label>
+              <label class="cpm-line"><span>단위</span><span class="cpm-inline"><select data-f="manUnit" class="cpm-sel"><option value="$">$</option><option value="¥">¥</option><option value="₩">₩</option><option value="">없음</option></select></span></label>
+              <label class="cpm-line"><span>만료일 <small class="cpm-muted">(크레딧 끝나는 날)</small></span><span class="cpm-inline"><input data-f="manExpire" type="date" style="width:auto"></span></label>`
+              : `<div class="cpm-field"><span>API 키</span><input data-f="key" type="password" autocomplete="off" placeholder="${escapeHtml(T.keyPh)}"></div>`}
               <label class="cpm-line cpm-line-top"><span>충전일 <small class="cpm-muted">(크레딧 다시 차는 날)</small></span><span class="cpm-inline">매달 <input data-f="refillDay" type="number" min="1" max="31" placeholder="—"> 일</span></label>
               <label class="cpm-line"><span>결제일 <small class="cpm-muted">(돈 나가는 날)</small></span><span class="cpm-inline">매달 <input data-f="subDay" type="number" min="1" max="31" placeholder="—"> 일</span></label>
               <div class="cpm-hint">D-day는 충전일 기준 · 하나만 넣으면 그 날로 · 둘 다 비우면 서비스가 알려주는 날</div>
@@ -905,7 +929,8 @@
                 const f = (k) => card.querySelector(`[data-f="${k}"]`);
                 f('name').value = a.name || '';
                 if (f('relay')) f('relay').value = a.relay || '';
-                f('key').value = getKey(a.id);
+                if (f('key')) f('key').value = getKey(a.id);
+                if (f('manLeft')) { f('manLeft').value = a.manLeft ?? ''; f('manTotal').value = a.manTotal || ''; f('manUnit').value = a.manUnit ?? '$'; f('manExpire').value = a.manExpire || ''; }
                 f('subDay').value = a.subDay || '';
                 f('refillDay').value = a.refillDay || '';
                 if (f('warn')) f('warn').value = a.warn ?? 2;
@@ -923,7 +948,7 @@
                 st.textContent = txt;
                 st.classList.toggle('ok', ok);
                 const cur = card.querySelector('.cpm-cur');
-                if (cur) cur.textContent = sym(S(a.id).d?.cur || a.peakCur);
+                if (cur) cur.textContent = TYPES[a.type].nokey ? (a.manUnit ?? '$') || '' : sym(S(a.id).d?.cur || a.peakCur);
             });
         };
         $('cpm-accts').addEventListener('change', (e) => {
@@ -933,12 +958,15 @@
             if (!a || !k) return;
             const v = e.target.value.trim();
             if (k === 'key') { setKey(a.id, v); delete live[a.id]; a.peak = 0; }
+            else if (k === 'manLeft' || k === 'manTotal') { a[k] = v === '' ? '' : Math.max(0, Number(v) || 0); }
+            else if (k === 'manUnit' || k === 'manExpire') { a[k] = v; }
             else if (k === 'relay') { a.relay = v; delete live[a.id]; }
             else if (k === 'name') a.name = v;
             else if (k === 'subDay' || k === 'refillDay') { const n = Math.round(Number(v)); a[k] = n >= 1 && n <= 31 ? n : 0; e.target.value = a[k] || ''; if (k === 'subDay') checkBillDay(); }
             else if (k === 'warn') { a.warn = Math.max(0, Number(v) || 0); e.target.value = a.warn; }
             save(); paintAcctStates(); paintToggles(); render();
-            if (k === 'key' || k === 'relay') refreshAcc(a, true);
+            if (k === 'manUnit') a.peak = 0;
+            if (k === 'key' || k === 'relay' || k.startsWith('man')) refreshAcc(a, true);
         });
         $('cpm-accts').addEventListener('click', (e) => {
             const del = e.target.closest('[data-del]');

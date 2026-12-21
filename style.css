@@ -516,3 +516,7 @@
 
 #cpm-alarm .cpm-al-off { display: block; width: 100%; margin-top: 6px; padding: 4px 0; border: 0; background: transparent; font-size: 11px; color: var(--cpm-sub); text-decoration: underline; text-underline-offset: 2px; }
 #cpm-settings .cpm-alerts .cpm-line small.cpm-muted { display: block; margin-top: 1px; }
+
+#cpm-settings select.cpm-sel { padding: 5px 8px; border-radius: 10px; border: 1px solid var(--cpm-line); background: var(--cpm-glass-strong); color: var(--cpm-ink); font: inherit; font-size: .9em; }
+#cpm-settings input[type=date] { padding: 5px 8px; border-radius: 10px; border: 1px solid var(--cpm-line); background: var(--cpm-glass-strong); color: var(--cpm-ink); font: inherit; font-size: .9em; }
+#cpm-settings[data-cpm-mode=dark] select.cpm-sel, #cpm-settings[data-cpm-mode=dark] input[type=date] { background: rgba(255, 255, 255, .06); color-scheme: dark; }
