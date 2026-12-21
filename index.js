@@ -691,7 +691,6 @@
         const onKey = (e) => { if (e.key === 'Escape') close(); };
         document.addEventListener('keydown', onKey, true);
         wrap.addEventListener('click', (e) => { if (e.target === wrap || e.target.closest('.cpm-al-x, .cpm-al-ok')) close(); });
-        wrap.querySelector('.cpm-al-ok').focus();
     }
 
     function schedule() {
