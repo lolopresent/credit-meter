@@ -1,9 +1,19 @@
 // 🪙 크레딧 미터 — 입력창 위(또는 오른쪽 위 박스)에 API 크레딧 남은 양을 보여줌
 (() => {
     const NAME = 'credit_meter';
-    const VERSION = '1.7.1';
+    const VERSION = '1.7.2';
     // 업데이트하면 한 번 보여줄 새 기능
-    const WHATS_NEW = '요술봉 메뉴 아이콘 줄을 맞췄어요';
+    const WHATS_NEW = '계정 추가 접기 · 업데이트 내역 보기';
+    // 설정 맨 아래 「업데이트 내역」 (최신이 위)
+    const CHANGELOG = [
+        ['1.7.2', '계정 추가를 접어 두기, 설정 맨 아래 업데이트 내역'],
+        ['1.7.1', '요술봉 메뉴 아이콘 줄 맞춤, 업데이트 알림 새 디자인·끄기'],
+        ['1.7.0', '「직접 입력」 계정: 남은 양·처음 양·단위·만료일 적어 두기, 만료일 경고'],
+        ['1.6.1', '알림 하나씩 끄기(경고창·경고등·부족 알림)'],
+        ['1.6.0', '설정 제목에 버전 표시, 업데이트 알림'],
+        ['1.5.0', '충전일·결제일 따로, 결제일 경고창·경고등'],
+        ['1.4.0', '계정 여러 개, OpenRouter·Kimi·SiliconFlow, 색 6가지·다크'],
+    ];
     const DEFAULTS = {
         enabled: true,
         everyMin: 5,
@@ -829,11 +839,18 @@
 
             <div class="cpm-sec">계정</div>
             <div id="cpm-accts"></div>
-            <div class="cpm-card cpm-add">
-              <div class="cpm-title">＋ 계정 추가</div>
-              <div class="cpm-chips">${Object.entries(TYPES).map(([t, v]) => `<button type="button" class="cpm-chip" data-add="${t}">${escapeHtml(v.label)}</button>`).join('')}</div>
-              <div class="cpm-hint">같은 서비스도 여러 개 넣을 수 있어요 · 이름은 마음대로 · 키는 이 기기 브라우저에만 저장돼요</div>
-            </div>
+            <details class="cpm-card cpm-conn cpm-add"${s.accounts.length ? '' : ' open'}>
+              <summary><span class="cpm-title">＋ 계정 추가</span></summary>
+              <div class="cpm-fold-body">
+                <div class="cpm-chips">${Object.entries(TYPES).map(([t, v]) => `<button type="button" class="cpm-chip" data-add="${t}">${escapeHtml(v.label)}</button>`).join('')}</div>
+                <div class="cpm-hint">같은 서비스도 여러 개 넣을 수 있어요 · 이름은 마음대로 · 키는 이 기기 브라우저에만 저장돼요</div>
+              </div>
+            </details>
+
+            <details class="cpm-card cpm-conn cpm-log">
+              <summary><span class="cpm-title">업데이트 내역 <small class="cpm-log-now">v${VERSION}</small></span></summary>
+              <ol class="cpm-log-list">${CHANGELOG.map(([v, t]) => `<li><span class="cpm-log-v">v${v}</span><span class="cpm-log-t">${escapeHtml(t)}</span></li>`).join('')}</ol>
+            </details>
           </div>
         </div>`;
         host.appendChild(el);
@@ -990,6 +1007,7 @@
             const id = `${type}_${Date.now().toString(36)}`;
             s.accounts.push({ id, type, name: same ? `${TYPES[type].def} ${same + 1}` : '', on: true, subDay: 0, refillDay: 0, warn: TYPES[type].bal ? 2 : undefined, relay: '' });
             save(); paintAccounts(id); render();
+            el.querySelector('.cpm-add').open = false; // 하나 넣으면 다시 접기
             setTimeout(() => el.querySelector(`.cpm-acct[data-id="${id}"] [data-f="${TYPES[type].relay ? 'relay' : 'key'}"]`)?.focus(), 50);
         });
 

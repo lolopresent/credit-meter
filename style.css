@@ -574,3 +574,16 @@
     .cpm-whatsnew { color: rgba(245, 245, 247, 0.72); }
     #toast-container .cpm-new-ver { color: #30d158; }
 }
+
+/* 계정 추가 · 업데이트 내역 접기 */
+#cpm-settings .cpm-add .cpm-fold-body,
+#cpm-settings .cpm-log .cpm-log-list { margin-top: 8px; }
+#cpm-settings .cpm-log-now { margin-left: 4px; font-size: .78em; font-weight: 600; color: #248a3d; }
+#cpm-settings .cpm-log-list { list-style: none; padding: 0; margin-bottom: 0; }
+#cpm-settings .cpm-log-list li { display: flex; gap: 10px; padding: 6px 0; font-size: .82em; line-height: 1.45; word-break: keep-all; }
+#cpm-settings .cpm-log-list li + li { border-top: 1px solid var(--cpm-line); }
+#cpm-settings .cpm-log-v { flex: none; width: 44px; font-weight: 600; color: var(--cpm-sub); font-variant-numeric: tabular-nums; }
+#cpm-settings .cpm-log-list li:first-child .cpm-log-v { color: #248a3d; }
+#cpm-settings .cpm-log-t { color: var(--cpm-ink); }
+#cpm-settings[data-cpm-mode=dark] .cpm-log-now,
+#cpm-settings[data-cpm-mode=dark] .cpm-log-list li:first-child .cpm-log-v { color: #30d158; }
