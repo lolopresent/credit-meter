@@ -523,4 +523,28 @@
 
 /* 업데이트 알림: 제목·본문 가운데 정렬, 단어 중간에서 안 끊기게 */
 .cpm-whatsnew { text-align: center; word-break: keep-all; }
-.toast:has(.cpm-whatsnew) .toast-title { text-align: center; }
+#toast-container > .toast:has(.cpm-whatsnew) {
+    background: rgba(255, 255, 255, 0.55) !important;
+    background-image: none !important;
+    -webkit-backdrop-filter: blur(28px) saturate(180%);
+    backdrop-filter: blur(28px) saturate(180%);
+    border: 0.5px solid rgba(255, 255, 255, 0.7);
+    border-radius: 18px !important;
+    box-shadow: 0 10px 34px rgba(0, 0, 0, 0.14), 0 1px 3px rgba(0, 0, 0, 0.06), inset 0 1px 0 rgba(255, 255, 255, 0.8) !important;
+    padding: 14px 18px !important;
+    color: #1d1d1f !important;
+    opacity: 1 !important;
+    font-family: -apple-system, BlinkMacSystemFont, "Pretendard", system-ui, sans-serif;
+}
+#toast-container > .toast:has(.cpm-whatsnew) .toast-title { text-align: center; font-weight: 600; font-size: 14px; letter-spacing: -0.01em; margin-bottom: 4px; }
+.cpm-whatsnew { font-size: 13px; line-height: 1.5; }
+.cpm-whatsnew small { display: block; margin-top: 4px; font-size: 12px; line-height: 1.55; color: rgba(29, 29, 31, 0.62); }
+@media (prefers-color-scheme: dark) {
+    #toast-container > .toast:has(.cpm-whatsnew) {
+        background: rgba(40, 40, 44, 0.55) !important;
+        border-color: rgba(255, 255, 255, 0.14);
+        box-shadow: 0 10px 34px rgba(0, 0, 0, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.08) !important;
+        color: #f5f5f7 !important;
+    }
+    .cpm-whatsnew small { color: rgba(245, 245, 247, 0.62); }
+}
