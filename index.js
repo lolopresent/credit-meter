@@ -264,6 +264,15 @@
     // D-day: 직접 넣은 충전일 → 직접 넣은 결제일 → 서비스가 알려주는 충전일 → 결제일
     const ddayOf = (a, d) => nextBilling(a.refillDay) || nextBilling(a.subDay) || asDate(d?.reset) || asDate(d?.end);
     const sameDay = (x, y) => x && y && x.toDateString() === y.toDateString();
+    // 경고등: 결제일 당일 = 빨강(깜빡), 1~3일 전 = 주황
+    function lampOf(id) {
+        const a = accById(id);
+        if (!a) return '';
+        const t = dday(billOf(a, S(id).d));
+        if (t === 'D-DAY') return '<span class="cpm-lamp cpm-lamp-today" title="오늘 결제일"></span>';
+        const m = /^D-([1-3])$/.exec(t);
+        return m ? `<span class="cpm-lamp cpm-lamp-soon" title="결제일 ${m[1]}일 전"></span>` : '';
+    }
     const md = (d) => `${d.getMonth() + 1}/${d.getDate()}`;
     const daysLeft = (d) => { const t = dday(d); return t === 'D-DAY' ? '오늘' : t.replace(/^D-(\d+)$/, '$1일'); };
     const ddHtml = (d, date) => (date ? `<small class="cpm-dd-date">${md(date)}</small>` : '') + escapeHtml(d || '');
@@ -354,7 +363,7 @@
         const dd = r.dday ? `<span class="cpm-dday${/^D-(DAY|[1-3])$/.test(r.dday) ? ' cpm-dday-soon' : ''}">${ddHtml(r.dday, r.ddate)}</span>`
             : padDday ? '<span class="cpm-dday cpm-dday-pad">D-00</span>' : '';
         const name = tag ? `<span class="cpm-src${flip ? ' cpm-src-flip' : ''}">${escapeHtml(accName(accById(id) || { type: 'relay' }))}</span>` : '';
-        return `<div class="${cls}">${name}<span class="cpm-track"><span class="cpm-fill" style="width:${r.pct != null ? r.pct : 0}%"></span></span><span class="cpm-text">${r.html}</span>${dd}</div>`;
+        return `<div class="${cls}">${name}${lampOf(id)}<span class="cpm-track"><span class="cpm-fill" style="width:${r.pct != null ? r.pct : 0}%"></span></span><span class="cpm-text">${r.html}</span>${dd}</div>`;
     }
 
     // Tap = one thing, press and hold (or right-click) = another.
@@ -485,7 +494,7 @@
         box.innerHTML = list.map((id) => {
             const r = rowState(id);
             const cls = ['cpm-box-row', r.err ? 'cpm-err' : '', r.level ? 'cpm-' + r.level : ''].filter(Boolean).join(' ');
-            return `<div class="${cls}"><span class="cpm-box-name">${escapeHtml(accName(accById(id)))}</span><span class="cpm-box-num"${r.color ? ` style="color:${r.color}"` : ''}>${r.err ? escapeHtml(r.n) : r.numHtml}</span>`
+            return `<div class="${cls}"><span class="cpm-box-name">${lampOf(id)}${escapeHtml(accName(accById(id)))}</span><span class="cpm-box-num"${r.color ? ` style="color:${r.color}"` : ''}>${r.err ? escapeHtml(r.n) : r.numHtml}</span>`
                 + `<span class="cpm-box-unit">${escapeHtml(r.unit || '')}</span><span class="cpm-box-dday">${ddHtml(r.dday, r.ddate)}</span></div>`;
         }).join('');
         placeBox();
@@ -536,7 +545,7 @@
             }
             const sub = key && on ? subHtml(a.id) : !key ? '<span>확장 설정에서 키를 넣어요</span>' : '';
             return `<div class="cpm-p-row ${cls}">
-                <div class="cpm-p-main"><span class="cpm-p-name">${escapeHtml(accName(a))}</span><span class="cpm-p-val">${val}</span></div>
+                <div class="cpm-p-main"><span class="cpm-p-name">${escapeHtml(accName(a))}${on && key ? lampOf(a.id) : ''}</span><span class="cpm-p-val">${val}</span></div>
                 ${sub ? `<div class="cpm-p-sub cpm-sub2">${sub}</div>` : ''}
                 <button type="button" class="cpm-p-switch" role="switch" aria-checked="${on}" data-id="${escapeHtml(a.id)}" ${key ? '' : 'disabled'} aria-label="${escapeHtml(accName(a))} 켜기/끄기"></button>
             </div>`;
@@ -687,7 +696,7 @@
                 : `<span class="cpm-st-n"${r.color ? ` style="color:${r.color}"` : ''}>${r.numHtml}</span><small>${escapeHtml(r.unit || '')}</small>`;
             const sub = subHtml(id);
             return `<div class="cpm-st-row">
-                <div class="cpm-st-top"><span class="cpm-st-name">${escapeHtml(accName(accById(id)))}</span><span class="cpm-st-val">${val}</span></div>
+                <div class="cpm-st-top"><span class="cpm-st-name">${escapeHtml(accName(accById(id)))}${lampOf(id)}</span><span class="cpm-st-val">${val}</span></div>
                 ${r.nobar || r.bal || r.err ? '' : `<div class="cpm-st-track"><span class="cpm-st-fill" style="width:${r.pct != null ? r.pct : 0}%"></span></div>`}
                 ${sub ? `<div class="cpm-st-sub cpm-sub2">${sub}</div>` : ''}
             </div>`;

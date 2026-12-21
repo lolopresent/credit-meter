@@ -431,3 +431,15 @@
 #cpm-pop { overflow-y: auto; }
 #cpm-pop[data-cpm-mode=dark] { background: var(--cpm-pop-bg); }
 #cpm-settings .cpm-sec { color: var(--SmartThemeBodyColor, var(--cpm-sub)); opacity: .7; }
+
+/* ---------- 결제일 경고등 ---------- */
+.cpm-lamp { display: inline-block; flex: none; width: 7px; height: 7px; border-radius: 50%; vertical-align: middle; }
+.cpm-lamp-today { background: #e5484d; box-shadow: 0 0 0 0 rgba(229, 72, 77, .55); animation: cpm-lamp 1.6s ease-out infinite; }
+.cpm-lamp-soon { background: #f0a020; }
+@keyframes cpm-lamp { 0% { box-shadow: 0 0 0 0 rgba(229, 72, 77, .55); } 70% { box-shadow: 0 0 0 6px rgba(229, 72, 77, 0); } 100% { box-shadow: 0 0 0 0 rgba(229, 72, 77, 0); } }
+@media (prefers-reduced-motion: reduce) { .cpm-lamp-today { animation: none; } }
+#cpm-box .cpm-lamp { width: 5px; height: 5px; margin: 0 3px 1px 0; }
+#cpm-pop .cpm-p-name .cpm-lamp, #cpm-settings .cpm-st-name .cpm-lamp { margin: 0 0 2px 6px; }
+#cpm-box .cpm-lamp-today { box-shadow: none; animation: cpm-blink 1.2s ease-in-out infinite; }
+@keyframes cpm-blink { 50% { opacity: .25; } }
+@media (prefers-reduced-motion: reduce) { #cpm-box .cpm-lamp-today { animation: none; } }
