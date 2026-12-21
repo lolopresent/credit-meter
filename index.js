@@ -664,9 +664,9 @@
         const lines = due.map((a) => {
             const r = S(a.id).d ? rowState(a.id) : null;
             const left = r && !r.err ? ` · 남은 ${r.pre || ''}${r.n}${r.unit === '%' ? '%' : ''}` : '';
-            return `<div style="margin:6px 0;"><b>${escapeHtml(accName(a))}</b>${a.subDay ? ` <small style="opacity:.6;">(매달 ${a.subDay}일)</small>` : ''}${left}</div>`;
+            return `<div style="margin:6px 0;"><span class="cpm-lamp cpm-lamp-today" style="margin:0 7px 2px 0;"></span><b>${escapeHtml(accName(a))}</b>${a.subDay ? ` <small style="opacity:.6;">(매달 ${a.subDay}일)</small>` : ''}${left}</div>`;
         }).join('');
-        const html = `<div style="text-align:center;"><div style="font-size:1.6em;">💳</div><h3 style="margin:6px 0 10px;">오늘은 결제일이에요</h3>${lines}<div style="margin-top:10px;font-size:.85em;opacity:.7;">카드 잔액이나 구독 갱신을 확인해 보세요</div></div>`;
+        const html = `<div style="text-align:center;"><div class="cpm-alarm-lamp"></div><h3 style="margin:14px 0 10px;">💳 오늘은 결제일이에요</h3>${lines}<div style="margin-top:10px;font-size:.85em;opacity:.7;">카드 잔액이나 구독 갱신을 확인해 보세요</div></div>`;
         const popup = ctx().callGenericPopup;
         if (popup) popup(html, 1 /* TEXT */);
         else toastr?.warning?.(`오늘은 ${due.map(accName).join(', ')} 결제일이에요`, '🪙 크레딧 미터', { timeOut: 0, extendedTimeOut: 0 });

@@ -443,3 +443,12 @@
 #cpm-box .cpm-lamp-today { box-shadow: none; animation: cpm-blink 1.2s ease-in-out infinite; }
 @keyframes cpm-blink { 50% { opacity: .25; } }
 @media (prefers-reduced-motion: reduce) { #cpm-box .cpm-lamp-today { animation: none; } }
+
+/* 결제일 경고창의 큰 경고등 */
+.cpm-alarm-lamp { width: 18px; height: 18px; margin: 8px auto 0; border-radius: 50%; background: radial-gradient(circle at 35% 35%, #ff8a8d, #e5484d 60%); animation: cpm-alarm 1.4s ease-out infinite; }
+@keyframes cpm-alarm { 0% { box-shadow: 0 0 0 0 rgba(229, 72, 77, .6); } 70% { box-shadow: 0 0 0 14px rgba(229, 72, 77, 0); } 100% { box-shadow: 0 0 0 0 rgba(229, 72, 77, 0); } }
+@media (prefers-reduced-motion: reduce) { .cpm-alarm-lamp { animation: none; } }
+/* 박스: D-DAY가 잘리지 않게 날짜 칸을 넓게 */
+#cpm-box .cpm-box-row { grid-template-columns: minmax(30px, 72px) 34px 12px 34px; }
+#cpm-box { box-sizing: content-box; max-width: calc(100vw - 16px); }
+#cpm-box .cpm-box-dday { overflow: visible; }
