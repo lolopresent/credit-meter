@@ -497,18 +497,12 @@
 #cpm-alarm[data-cpm-mode=dark] { --cpm-al-bg: rgba(34, 36, 43, .96); }
 #cpm-alarm .cpm-al-card { background: linear-gradient(160deg, color-mix(in srgb, var(--cpm-a, #92a8d1) 14%, transparent), color-mix(in srgb, var(--cpm-b, #f7cac9) 16%, transparent)), var(--cpm-al-bg); }
 
-/* 경고등 붉은빛: 패널 위쪽에서 사이렌 빛이 번졌다 꺼졌다, 테두리도 붉게 */
-#cpm-alarm .cpm-al-card { overflow: hidden; animation: cpm-al-in .22s cubic-bezier(.2, .9, .3, 1.2), cpm-al-glow 1.2s ease-in-out .22s infinite; }
-#cpm-alarm .cpm-al-card::before {
-    content: ''; position: absolute; inset: 0; pointer-events: none; border-radius: inherit;
-    background: radial-gradient(120% 70% at 50% 0%, rgba(239, 68, 68, .38), rgba(239, 68, 68, .12) 45%, transparent 75%);
-    animation: cpm-al-wash 1.2s ease-in-out infinite;
+/* 경고등 붉은빛: 🚨 뒤에서만 사이렌 빛이 번졌다 꺼졌다 */
+#cpm-alarm .cpm-al-siren { position: relative; z-index: 0; }
+#cpm-alarm .cpm-al-siren::before {
+    content: ''; position: absolute; z-index: -1; left: 50%; top: 42%; width: 54px; height: 54px; margin: -27px 0 0 -27px; border-radius: 50%;
+    background: radial-gradient(circle, rgba(255, 70, 70, .75) 0%, rgba(255, 70, 70, .35) 35%, rgba(255, 70, 70, 0) 70%);
+    animation: cpm-al-halo 1.1s ease-in-out infinite; pointer-events: none;
 }
-#cpm-alarm .cpm-al-card > * { position: relative; }
-#cpm-alarm .cpm-al-x { position: absolute; }
-@keyframes cpm-al-wash { 0%, 100% { opacity: .25; } 50% { opacity: 1; } }
-@keyframes cpm-al-glow {
-    0%, 100% { box-shadow: 0 18px 50px rgba(20, 22, 30, .25), 0 0 0 1px rgba(239, 68, 68, .15), inset 0 1px 0 rgba(255, 255, 255, .6); }
-    50% { box-shadow: 0 18px 50px rgba(20, 22, 30, .25), 0 0 26px 4px rgba(239, 68, 68, .45), 0 0 0 1px rgba(239, 68, 68, .5), inset 0 1px 0 rgba(255, 255, 255, .6); }
-}
-@media (prefers-reduced-motion: reduce) { #cpm-alarm .cpm-al-card, #cpm-alarm .cpm-al-card::before { animation: none; } #cpm-alarm .cpm-al-card::before { opacity: .6; } }
+@keyframes cpm-al-halo { 0%, 100% { opacity: .2; transform: scale(.6); } 50% { opacity: 1; transform: scale(1.15); } }
+@media (prefers-reduced-motion: reduce) { #cpm-alarm .cpm-al-siren::before { animation: none; opacity: .6; } }
