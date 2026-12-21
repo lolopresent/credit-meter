@@ -1,22 +1,17 @@
-// 🪙 크레딧 미터 — 입력창 위에 AI 크레딧 남은 양(%)을 한 줄로 보여줌
+// 🪙 크레딧 미터 — 입력창 위(또는 오른쪽 위 박스)에 AI 크레딧 남은 양을 보여줌
 (() => {
     const NAME = 'credit_meter';
-    const DEFAULTS = { subDay: 0,
+    const DEFAULTS = {
         enabled: true,
-        relay: '',
         everyMin: 5,
         effort: 'low',
         cacheGuard: true,
-        mainOn: true,
-        mainName: '',
         look: 'bar',
         boxPos: null,
         boxOpacity: 92,
         expanded: false,
-        nanoOn: true,
-        nanoWarn: 2,
-        dsOn: true,
-        dsWarn: 2,
+        palette: 'serenity',
+        mode: 'auto',
     };
     const EFFORTS = [
         ['off', 'none'],
@@ -24,12 +19,18 @@
         ['medium', 'medium'],
         ['high', 'high'],
     ];
+    // 색 조합: 막대 그라데이션 두 색 (밝을 때 / 어두울 때)
+    const PALETTES = [
+        { id: 'serenity', name: '세레니티 · 로즈쿼츠', a: '#92a8d1', b: '#f7cac9' },
+        { id: 'mint', name: '민트 · 라벤더', a: '#9fd8c8', b: '#c9b8e8' },
+        { id: 'peach', name: '피치 · 코랄', a: '#f8c8a8', b: '#f08a7e' },
+        { id: 'sage', name: '세이지 · 샌드', a: '#b2c2a4', b: '#e6d3b0' },
+        { id: 'lilac', name: '라일락 · 스카이', a: '#c8b6e2', b: '#a7d3ec' },
+        { id: 'mono', name: '모노', a: '#b9bcc4', b: '#5d616b', da: '#6b6f79', db: '#d0d3da' },
+    ];
+    const MODES = [['auto', '자동'], ['light', '밝게'], ['dark', '어둡게']];
 
     const ctx = () => window.SillyTavern?.getContext?.();
-    let state = { last: null, error: '', loading: false, at: 0 };
-    let nano = { usd: null, sub: null, error: '', loading: false, at: 0 };
-    const nanoHas = () => nano.sub != null || nano.usd != null;
-    let ds = { bal: null, cur: '', avail: true, error: '', loading: false, at: 0 };
     let timer = null;
     let afterMsgTimer = null;
 
@@ -40,142 +41,312 @@
         for (const [k, v] of Object.entries(DEFAULTS)) if (s[k] === undefined) s[k] = v;
         if (!EFFORTS.some(([v]) => v === s.effort)) s.effort = 'low';
         if (s.look !== 'box') s.look = 'bar'; // bar = the line above the input, box = the little box at the top right
+        if (!PALETTES.some((p) => p.id === s.palette)) s.palette = 'serenity';
+        if (!MODES.some(([v]) => v === s.mode)) s.mode = 'auto';
+        if (!Array.isArray(s.accounts)) migrateAccounts(s);
         return s;
     }
     const save = () => ctx().saveSettingsDebounced();
+    const escapeHtml = (t) => String(t ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
-    // The API key stays on this device only (never in extensionSettings, which is saved on the server).
-    const KEY_STORE = 'credit_meter_key';
-    function getKey() {
-        try { return localStorage.getItem(KEY_STORE) || ''; } catch { return ''; }
+    // ---------- 키: 이 기기 브라우저에만 (extensionSettings는 서버에 저장되니까 거기엔 안 둠) ----------
+    const LEGACY_KEYS = { main: 'credit_meter_key', nano: 'credit_meter_nano_key', ds: 'credit_meter_ds_key' };
+    const keyName = (id) => LEGACY_KEYS[id] || 'credit_meter_key_' + id;
+    function getKey(id) {
+        try { return localStorage.getItem(keyName(id)) || ''; } catch { return ''; }
     }
-    function setKey(v) {
-        try { v ? localStorage.setItem(KEY_STORE, v) : localStorage.removeItem(KEY_STORE); } catch { /* storage blocked */ }
+    function setKey(id, v) {
+        try { v ? localStorage.setItem(keyName(id), v) : localStorage.removeItem(keyName(id)); } catch { /* storage blocked */ }
     }
-    // NanoGPT API key: same rule, this device only.
-    const NANO_STORE = 'credit_meter_nano_key';
-    function getNanoKey() {
-        try { return localStorage.getItem(NANO_STORE) || ''; } catch { return ''; }
-    }
-    function setNanoKey(v) {
-        try { v ? localStorage.setItem(NANO_STORE, v) : localStorage.removeItem(NANO_STORE); } catch { /* storage blocked */ }
-    }
-    const nanoReady = () => settings().nanoOn !== false && !!getNanoKey();
-    // DeepSeek API key: same rule, this device only.
-    const DS_STORE = 'credit_meter_ds_key';
-    function getDsKey() {
-        try { return localStorage.getItem(DS_STORE) || ''; } catch { return ''; }
-    }
-    function setDsKey(v) {
-        try { v ? localStorage.setItem(DS_STORE, v) : localStorage.removeItem(DS_STORE); } catch { /* storage blocked */ }
-    }
-    const dsReady = () => settings().dsOn !== false && !!getDsKey();
-    const money = (n, cur) => (cur === 'CNY' ? '¥' : '$') + Number(n).toFixed(2);
-    const mainReady = () => settings().mainOn !== false && !!getKey() && !!settings().relay;
-    const usd = (n) => '$' + Number(n).toFixed(2);
 
-    function migrateKey() {
-        const s = settings();
-        if (s.key) {
-            if (!getKey()) setKey(String(s.key).trim());
-            delete s.key;
-            save();
+    // ---------- 서비스 종류 ----------
+    const sym = (cur) => (cur === 'CNY' ? '¥' : '$');
+    const money = (n, cur) => sym(cur) + Number(n).toFixed(2);
+    const fmt = (n) => (n == null ? '?' : Math.round(n).toLocaleString('ko-KR'));
+    const fmtTok = (n) => (n >= 1e6 ? (n / 1e6).toFixed(n >= 1e7 ? 0 : 1) + 'M' : n >= 1e4 ? Math.round(n / 1e3) + 'K' : fmt(n));
+    const bearer = (key) => ({ authorization: `Bearer ${key}`, accept: 'application/json' });
+
+    // fetch, and when the browser blocks the direct call, SillyTavern's own CORS proxy (works when it is turned on).
+    async function ask(url, { method = 'GET', headers = {} } = {}) {
+        const go = async (u, h) => {
+            const r = await fetch(u, { method, headers: h, cache: 'no-store' });
+            const j = await r.json().catch(() => ({}));
+            const msg = j?.error?.message || j?.message || (typeof j?.error === 'string' ? j.error : '');
+            if (!r.ok) throw Object.assign(new Error(msg || `HTTP ${r.status}`), { http: true });
+            return j;
+        };
+        try {
+            return await go(url, headers);
+        } catch (e) {
+            if (e.http || url.startsWith('/')) throw e;
+            const h = { ...(ctx().getRequestHeaders?.() || {}), ...headers };
+            delete h['Content-Type'];
+            try { return await go('/proxy/' + url, h); }
+            catch (e2) { throw e2.http ? e2 : new Error('브라우저가 직접 연결을 막았어요'); }
         }
     }
 
-    const fmt = (n) => (n == null ? '?' : Math.round(n).toLocaleString('ko-KR'));
-
-    // ---------- 막대 / 작은 네모 ----------
-    const mainName = () => String(settings().mainName || '').trim() || '기본';
-    const srcName = (k) => (k === 'main' ? mainName() : k === 'nano' ? 'Nano' : 'DeepSeek');
-    function shownSources() {
+    // NanoGPT subscription quotas, in the order to show them.
+    const NANO_QUOTAS = [
+        ['dailyInputTokens', '오늘 (입력 토큰)', 'today'],
+        ['weeklyInputTokens', '이번 주 (입력 토큰)', 'week'],
+        ['daily', '오늘', 'today'],
+        ['monthly', '이번 달', 'month'],
+        ['tokens', '토큰', 'tokens'],
+    ];
+    function readSub(j) {
+        if (!j || j.active === false || j.state === 'inactive') return null;
         const out = [];
-        if (mainReady()) out.push('main');
-        if (nanoReady()) out.push('nano');
-        if (dsReady()) out.push('ds');
-        return out;
+        for (const [k, label, short] of NANO_QUOTAS) {
+            const q = j[k];
+            if (!q || typeof q !== 'object') continue;
+            const used = Number(q.used), rem = Number(q.remaining);
+            let left = null;
+            if (q.degraded || q.remaining == null) left = null;
+            else if (Number.isFinite(used) && Number.isFinite(rem) && used + rem > 0) left = (rem / (used + rem)) * 100;
+            else if (Number.isFinite(Number(q.percentUsed))) left = 100 - Number(q.percentUsed) * 100;
+            if (left != null) left = Math.max(0, Math.min(100, left));
+            out.push({ label, short, left, remaining: Number.isFinite(rem) ? rem : null, reset: q.resetAt || null });
+        }
+        if (!out.length) return null;
+        return { quotas: out, end: j.period?.currentPeriodEnd || null };
     }
+    const tightest = (list) => {
+        const known = (list || []).filter((q) => q.left != null);
+        return known.length ? known.reduce((a, b) => (b.left < a.left ? b : a)) : null;
+    };
+    const num = (v) => { const n = Number(v); if (!Number.isFinite(n)) throw new Error('숫자를 못 읽었어요'); return n; };
+
+    // Every fetcher returns one of:
+    //   { kind: 'pct', pct, rem, lim, money?, reset? }   — a quota with a ceiling
+    //   { kind: 'sub', pct, quotas, end }                 — NanoGPT subscription
+    //   { kind: 'bal', bal, cur, avail? }                 — a prepaid balance
+    //   { kind: 'used', used, cur }                       — no ceiling, only what was spent
+    const TYPES = {
+        relay: {
+            label: '중계 서버', def: '기본', keyPh: '키', relay: true,
+            hint: '중계 서버의 /usage에서 남은 양(%)을 읽어요 · 키는 위 서버 주소로만 보내져요',
+            async fetch(a, key) {
+                const base = String(a.relay || '').replace(/\/+$/, '');
+                if (!base) throw new Error('서버 주소를 넣어 주세요');
+                const j = await ask(`${base}/usage`, { headers: bearer(key) });
+                if (!j.ok || j.percent == null) throw new Error('못 읽었어요');
+                return { kind: 'pct', pct: num(j.percent), rem: j.remaining, lim: j.entitlement, reset: j.reset || null };
+            },
+        },
+        nano: {
+            label: 'NanoGPT', def: 'NanoGPT', keyPh: 'sk-nano-...', bal: true,
+            hint: '구독 중이면 남은 양(오늘·이번 주 중 더 적은 쪽), 아니면 충전 잔액',
+            async fetch(a, key) {
+                let subErr = null;
+                try {
+                    const sub = readSub(await ask('https://nano-gpt.com/api/subscription/v1/usage', { headers: { 'x-api-key': key } }));
+                    if (sub) return { kind: 'sub', pct: tightest(sub.quotas)?.left ?? null, ...sub };
+                } catch (e) { subErr = e; }
+                try {
+                    const j = await ask('https://nano-gpt.com/api/check-balance', { method: 'POST', headers: { 'x-api-key': key } });
+                    return { kind: 'bal', bal: num(j?.usd_balance), cur: 'USD' };
+                } catch (e) { throw subErr && !subErr.http ? subErr : e; }
+            },
+        },
+        ds: {
+            label: 'DeepSeek', def: 'DeepSeek', keyPh: 'sk-...', bal: true,
+            hint: '미리 충전해 둔 잔액',
+            async fetch(a, key) {
+                const j = await ask('https://api.deepseek.com/user/balance', { headers: bearer(key) });
+                const infos = Array.isArray(j?.balance_infos) ? j.balance_infos : [];
+                const info = infos.find((x) => x?.currency === 'USD') || infos[0];
+                return { kind: 'bal', bal: num(info?.total_balance), cur: String(info?.currency || 'USD'), avail: j.is_available !== false };
+            },
+        },
+        openrouter: {
+            label: 'OpenRouter', def: 'OpenRouter', keyPh: 'sk-or-...', bal: true,
+            hint: '키에 한도를 걸어 두면 남은 %를, 아니면 계정 잔액(못 읽으면 쓴 금액)을 보여줘요',
+            async fetch(a, key) {
+                const k = (await ask('https://openrouter.ai/api/v1/key', { headers: bearer(key) }))?.data || {};
+                const lim = Number(k.limit), rem = Number(k.limit_remaining);
+                if (lim > 0 && Number.isFinite(rem)) return { kind: 'pct', pct: Math.max(0, Math.min(100, (rem / lim) * 100)), rem, lim, money: true, limReset: k.limit_reset || '' };
+                try {
+                    const c = (await ask('https://openrouter.ai/api/v1/credits', { headers: bearer(key) }))?.data || {};
+                    return { kind: 'bal', bal: num(c.total_credits) - num(c.total_usage), cur: 'USD' };
+                } catch { /* this key cannot read the account balance */ }
+                return { kind: 'used', used: Number(k.usage) || 0, cur: 'USD' };
+            },
+        },
+        kimi: {
+            label: 'Kimi', def: 'Kimi', keyPh: 'sk-...', bal: true,
+            hint: 'Moonshot(platform.moonshot.ai) 충전 잔액',
+            async fetch(a, key) {
+                const d = (await ask('https://api.moonshot.ai/v1/users/me/balance', { headers: bearer(key) }))?.data || {};
+                const bal = num(d.available_balance);
+                return { kind: 'bal', bal, cur: 'USD', avail: bal > 0 };
+            },
+        },
+        silicon: {
+            label: 'SiliconFlow', def: 'SiliconFlow', keyPh: 'sk-...', bal: true,
+            hint: 'SiliconFlow(siliconflow.cn) 잔액 · 위안(¥)으로 보여요',
+            async fetch(a, key) {
+                const d = (await ask('https://api.siliconflow.cn/v1/user/info', { headers: bearer(key) }))?.data || {};
+                return { kind: 'bal', bal: num(d.totalBalance ?? d.balance), cur: 'CNY' };
+            },
+        },
+    };
+
+    // ---------- 계정 ----------
+    // Old single-service settings → a list of accounts. The keys stay where they were (LEGACY_KEYS).
+    function migrateAccounts(s) {
+        const list = [];
+        if (s.key) { if (!getKey('main')) setKey('main', String(s.key).trim()); delete s.key; }
+        if (s.relay || getKey('main')) list.push({ id: 'main', type: 'relay', name: String(s.mainName || '').trim() || '기본', on: s.mainOn !== false, relay: s.relay || '', subDay: s.subDay || 0 });
+        if (getKey('nano')) list.push({ id: 'nano', type: 'nano', name: '', on: s.nanoOn !== false, warn: s.nanoWarn ?? 2, subDay: 0 });
+        if (getKey('ds')) list.push({ id: 'ds', type: 'ds', name: '', on: s.dsOn !== false, warn: s.dsWarn ?? 2, subDay: 0, peak: s.dsPeak || 0, peakCur: s.dsPeakCur || '' });
+        s.accounts = list;
+        if (s.show && !list.some((a) => a.id === s.show)) delete s.show;
+        for (const k of ['relay', 'mainName', 'mainOn', 'subDay', 'nanoOn', 'nanoWarn', 'dsOn', 'dsWarn', 'dsPeak', 'dsPeakCur']) delete s[k];
+        setTimeout(save, 0);
+    }
+    const accounts = () => settings().accounts.filter((a) => TYPES[a.type]);
+    const accById = (id) => accounts().find((a) => a.id === id);
+    const accName = (a) => String(a.name || '').trim() || TYPES[a.type].def;
+    const hasKey = (a) => !!getKey(a.id) && (!TYPES[a.type].relay || !!a.relay);
+    const ready = (a) => a.on !== false && hasKey(a);
+    const shownSources = () => accounts().filter(ready).map((a) => a.id);
+
+    const live = {}; // id → { d, error, loading, at }
+    const S = (id) => (live[id] ||= { d: null, error: '', loading: false, at: 0 });
+
+    // ---------- 테마 ----------
+    function stIsDark() {
+        const v = getComputedStyle(document.documentElement).getPropertyValue('--SmartThemeBodyColor').trim();
+        const m = v.match(/\d+(\.\d+)?/g);
+        if (m && m.length >= 3) { const [r, g, b] = m.map(Number); return (0.299 * r + 0.587 * g + 0.114 * b) / 255 > 0.55; }
+        return matchMedia?.('(prefers-color-scheme: dark)').matches;
+    }
+    const isDark = () => { const m = settings().mode; return m === 'dark' || (m === 'auto' && stIsDark()); };
+    function themeEl(el) {
+        if (!el) return;
+        const p = PALETTES.find((x) => x.id === settings().palette) || PALETTES[0];
+        const dark = isDark();
+        el.dataset.cpmMode = dark ? 'dark' : 'light';
+        el.style.setProperty('--cpm-a', dark && p.da ? p.da : p.a);
+        el.style.setProperty('--cpm-b', dark && p.db ? p.db : p.b);
+    }
+    const applyTheme = () => ['cpm-bar', 'cpm-box', 'cpm-pop', 'cpm-settings'].forEach((id) => themeEl(document.getElementById(id)));
+
+    // Percent colour: green when full, through yellow, to red when empty (soft tones). Brighter on dark.
+    const pctColor = (p) => `hsl(${Math.round(125 * Math.pow(Math.max(0, Math.min(100, p)) / 100, 1.6))}, 68%, ${isDark() ? 64 : 42}%)`;
+
+    // ---------- 날짜 ----------
+    // 다음 결제일 (매달 N일, 그 달에 N일이 없으면 마지막 날)
+    function nextBilling(n) {
+        n = Number(n);
+        if (!(n >= 1 && n <= 31)) return null;
+        const now = new Date();
+        const at = (y, m) => new Date(y, m, Math.min(n, new Date(y, m + 1, 0).getDate()));
+        let d = at(now.getFullYear(), now.getMonth());
+        const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+        if (d < today) d = at(now.getFullYear(), now.getMonth() + 1);
+        return d;
+    }
+    function dday(when) {
+        const d = when ? new Date(when) : null;
+        if (!d || isNaN(d)) return '';
+        const day = (x) => new Date(x.getFullYear(), x.getMonth(), x.getDate());
+        const n = Math.round((day(d) - day(new Date())) / 86400000);
+        return n > 0 ? `D-${n}` : 'D-DAY';
+    }
+    const asDate = (v) => { const d = v ? new Date(v) : null; return d && !isNaN(d) ? d : null; };
+    // The day that matters for an account: the billing day the user set, else the period end the service reports.
+    const billOf = (a, d) => nextBilling(a.subDay) || asDate(d?.end);
+    const md = (d) => `${d.getMonth() + 1}/${d.getDate()}`;
+    const daysLeft = (d) => { const t = dday(d); return t === 'D-DAY' ? '오늘' : t.replace(/^D-(\d+)$/, '$1일'); };
+    const ddHtml = (d, date) => (date ? `<small class="cpm-dd-date">${md(date)}</small>` : '') + escapeHtml(d || '');
+    const LIMIT_RESET = { daily: '매일', weekly: '매주', monthly: '매달' };
+
+    // ---------- 한 줄에 보일 것 ----------
+    function rowState(id) {
+        const a = accById(id);
+        const st = S(id);
+        const lv = (p) => (p <= 10 ? 'low' : p <= 25 ? 'warn' : '');
+        const bad = (msg, mark) => ({ err: true, n: mark, unit: '', html: escapeHtml(msg) });
+        const ok = (o) => {
+            const color = o.pct != null ? pctColor(o.pct) : '';
+            const numHtml = `${o.pre ? `<small class="cpm-pre">${o.pre}</small>` : ''}${o.n}`;
+            return { ...o, color, numHtml, html: `<span class="cpm-n"${color ? ` style="color:${color}"` : ''}>${numHtml}</span>${o.unit ? `<small>${o.unit}</small>` : ''}` };
+        };
+        if (!a) return bad('없는 계정', '!');
+        const d = st.d;
+        if (!d) return bad(st.error || '확인 중…', st.error ? '!' : '…');
+        const bill = billOf(a, d);
+        const dd = bill ? { dday: dday(bill), ddate: bill } : {};
+        if (d.kind === 'pct' || d.kind === 'sub') {
+            if (d.pct == null) return bad('지금은 못 읽었어요', '!');
+            const pct = Math.max(0, Math.min(100, d.pct));
+            return ok({ pct, n: pct.toFixed(1), unit: '%', level: lv(pct), ...dd });
+        }
+        if (d.kind === 'bal') {
+            // Full = the amount right after the last top-up (remembered automatically).
+            const peak = Number(a.peak) || d.bal;
+            const pct = peak > 0 ? Math.max(0, Math.min(100, (d.bal / peak) * 100)) : 0;
+            const low = d.avail === false || d.bal <= (Number(a.warn) || 0);
+            return ok({ pct, nobar: true, n: Number(d.bal).toFixed(2), pre: sym(d.cur), unit: '', level: low ? 'low' : lv(pct), ...dd });
+        }
+        if (d.kind === 'used') return ok({ bal: true, n: Number(d.used).toFixed(2), pre: sym(d.cur), unit: '씀', ...dd });
+        return bad('못 읽었어요', '!');
+    }
+
+    // Small grey line under each account: left = what is left in detail, right = the date that matters.
+    function subParts(id) {
+        const a = accById(id);
+        const d = S(id).d;
+        if (!a || !d) return null;
+        const bill = billOf(a, d);
+        const billTxt = bill ? `결제 ${md(bill)} · ${daysLeft(bill)}` : '';
+        if (d.kind === 'pct') {
+            const left = d.lim ? (d.money ? `${money(d.rem, 'USD')} / ${money(d.lim, 'USD')}` : `${fmt(d.rem)} / ${fmt(d.lim)}`) : '';
+            const rd = asDate(d.reset);
+            const right = billTxt || (rd ? `충전 ${md(rd)} · ${daysLeft(rd)}` : d.limReset ? `${LIMIT_RESET[d.limReset] || d.limReset} 초기화` : '');
+            return { left, right };
+        }
+        if (d.kind === 'sub') {
+            const names = { today: '오늘', week: '이번 주', month: '이번 달', tokens: '토큰' };
+            return { left: d.quotas.filter((q) => q.left != null).map((q) => `${names[q.short] || q.short} ${q.left.toFixed(0)}%`).join(' · '), right: billTxt };
+        }
+        if (d.kind === 'bal') {
+            const peak = Number(a.peak);
+            return { left: peak > 0 ? `충전 ${money(peak, d.cur)}` : '충전 잔액', right: d.avail === false ? '잔액 부족' : billTxt };
+        }
+        if (d.kind === 'used') return { left: '한도 없는 키 · 지금까지 쓴 금액', right: billTxt };
+        return null;
+    }
+    const subHtml = (id) => {
+        const p = subParts(id);
+        if (!p || (!p.left && !p.right)) return '';
+        return `<span>${escapeHtml(p.left)}</span><span>${escapeHtml(p.right)}</span>`;
+    };
+
+    // ---------- 입력창 위 막대 ----------
     const currentSource = (list) => (list.includes(settings().show) ? settings().show : list[0]);
-    // One tap on the line: 기본 → NanoGPT → DeepSeek → 전부 → 기본 … (only the switched-on ones)
+    // One tap on the line: the switched-on accounts one by one → 전부 → back to the first.
     function flipSource() {
         const list = shownSources();
         if (list.length < 2) return false;
         const s = settings();
-        const steps = [...list, 'all'];
-        const cur = s.expanded ? 'all' : currentSource(list);
+        const steps = [...list, '*all'];
+        const cur = s.expanded ? '*all' : currentSource(list);
         const next = steps[(steps.indexOf(cur) + 1) % steps.length];
-        if (next === 'all') s.expanded = true;
+        if (next === '*all') s.expanded = true;
         else { s.expanded = false; s.show = next; }
         save(); render(); syncSettingsUI();
         return true;
     }
 
-    // What one line shows for a source: { pct, html, num, level, err, dday, bal }
-    // Days left as 「D-28」, right-aligned so the ends line up.
-    // Both: the date, then the days left — 「12/26 D-8」.
-    const ddHtml = (d, date) => {
-        const when = date && !isNaN(date) ? `<small class="cpm-dd-date">${date.getMonth() + 1}/${date.getDate()}</small>` : '';
-        return when + ddText(d);
-    };
-    const ddText = (d) => {
-        const st = 'right'; // D-28 / D-8, right-aligned
-        const m = /^D-(\d+)$/.exec(d || '');
-        if (!m) return escapeHtml(d || '');
-        if (st === 'split') return `<span class="cpm-dd-d">D-</span><span class="cpm-dd-n">${m[1]}</span>`;
-        if (st === 'days') return `${m[1]}<small class="cpm-dd-u">일</small>`;
-        return `D-${m[1]}`;
-    };
-
-    // Percent colour: green when full, through yellow, to red when empty (soft tones).
-    // Curved so the low end is clearly red (18% → red, 50% → orange-yellow, 80%+ → green).
-    const pctColor = (p) => `hsl(${Math.round(125 * Math.pow(Math.max(0, Math.min(100, p)) / 100, 1.6))}, 68%, 42%)`;
-
-    // What one line shows for a source. Number and unit stay separate so columns can line up.
-    function rowState(k) {
-        const s = settings();
-        const lv = (p) => (p <= 10 ? 'low' : p <= 25 ? 'warn' : '');
-        // pre: a small sign in front of the number ($4.20); the number itself still ends in the same column.
-        const num = (o) => `${o.pre ? `<small class="cpm-pre">${o.pre}</small>` : ''}${o.n}`;
-        const cs = 'pre'; // $4.20: the sign sits in front, the number still ends in the % column
-        const money2 = (o) => (cs === 'unit' && o.pre ? { ...o, unit: o.pre, pre: '' } : o);
-        const ok = (o0) => { const o = money2(o0); return { ...o, money: !!o.pre && cs === 'col', color: o.pct != null ? pctColor(o.pct) : '', numHtml: num(o), html: `<span class="cpm-n${o.pre && cs === 'col' ? ' cpm-n-money' : ''}"${o.pct != null ? ` style="color:${pctColor(o.pct)}"` : ''}>${num(o)}</span>${o.unit ? `<small>${o.unit}</small>` : ''}` }; };
-        const bad = (msg, mark) => ({ err: true, n: mark, unit: '', html: escapeHtml(msg) });
-        if (k === 'nano') {
-            const t = nano.sub ? tightest(nano.sub) : null;
-            const end = nano.sub?.end ? dday(nano.sub.end) : '';
-            const endDate = nano.sub?.end ? new Date(nano.sub.end) : null;
-            if (t) return ok({ pct: t.left, n: t.left.toFixed(1), unit: `% ${t.short}`, level: lv(t.left), dday: end, ddate: endDate });
-            if (nano.usd != null) return ok({ bal: true, n: Number(nano.usd).toFixed(2), pre: '$', unit: '', level: nano.usd <= (Number(s.nanoWarn) || 0) ? 'low' : '' });
-            return bad(nano.error || '확인 중…', nano.error ? '!' : '…');
-        }
-        if (k === 'ds') {
-            if (ds.bal != null) {
-                // Full = the amount right after the last top-up (remembered automatically).
-                const peak = Number(s.dsPeak) || ds.bal;
-                const pct = peak > 0 ? Math.max(0, Math.min(100, (ds.bal / peak) * 100)) : 0;
-                const low = !ds.avail || ds.bal <= (Number(s.dsWarn) || 0);
-                // Amount in the number column, currency as the small unit, so it lines up with the % rows.
-                return ok({ pct, nobar: true, n: Number(ds.bal).toFixed(2), pre: ds.cur === 'CNY' ? '¥' : '$', unit: '', level: low ? 'low' : lv(pct) });
-            }
-            return bad(ds.error || '확인 중…', ds.error ? '!' : '…');
-        }
-        if (state.error && !state.last) return bad(state.error, '!');
-        const u = state.last;
-        if (!u) return bad('확인 중…', '…');
-        if (!u.ok || u.percent == null) return bad('못 읽었어요 (눌러서 자세히)', '!');
-        const pct = Math.max(0, Math.min(100, u.percent));
-        const bill = nextBilling(s.subDay);
-        return ok({ pct, n: pct.toFixed(1), unit: '%', level: lv(pct), dday: bill ? dday(bill) : '', ddate: bill });
-    }
-
-    function rowHtml(k, tag, flip, padDday) {
-        const r = rowState(k);
-        if (!r.err && r.unit && r.unit.startsWith('% ')) r.html = `<span class="cpm-n"${r.color ? ` style="color:${r.color}"` : ''}>${r.numHtml}</span><small>%</small>`; // bar: no week/today, more room for the track
+    function rowHtml(id, tag, flip, padDday) {
+        const r = rowState(id);
         const cls = ['cpm-row', r.err ? 'cpm-err' : '', r.bal || r.nobar ? 'cpm-bal' : '', r.level ? 'cpm-' + r.level : ''].filter(Boolean).join(' ');
-        // In the stacked view every row keeps the D-day slot, so the bars line up.
         const dd = r.dday ? `<span class="cpm-dday${/^D-(DAY|[1-3])$/.test(r.dday) ? ' cpm-dday-soon' : ''}">${ddHtml(r.dday, r.ddate)}</span>`
             : padDday ? '<span class="cpm-dday cpm-dday-pad">D-00</span>' : '';
-        const name = tag ? `<span class="cpm-src${flip ? ' cpm-src-flip' : ''}">${escapeHtml(srcName(k))}</span>` : '';
+        const name = tag ? `<span class="cpm-src${flip ? ' cpm-src-flip' : ''}">${escapeHtml(accName(accById(id) || { type: 'relay' }))}</span>` : '';
         return `<div class="${cls}">${name}<span class="cpm-track"><span class="cpm-fill" style="width:${r.pct != null ? r.pct : 0}%"></span></span><span class="cpm-text">${r.html}</span>${dd}</div>`;
     }
 
@@ -204,11 +375,8 @@
         bar = document.createElement('div');
         bar.id = 'cpm-bar';
         sendForm.parentElement.insertBefore(bar, sendForm);
-        // Tap: next one (기본 → Nano → DeepSeek → 전부). Press and hold: the on/off panel.
-        // With only one service switched on there is nothing to flip, so a tap opens the panel.
-        tapHold(bar,
-            () => { if (!flipSource()) openPanel(bar); },
-            () => openPanel(bar));
+        // Tap: next account (… → 전부). Press and hold: the on/off panel. With only one account a tap opens the panel.
+        tapHold(bar, () => { if (!flipSource()) openPanel(bar); }, () => openPanel(bar));
         return bar;
     }
 
@@ -254,8 +422,7 @@
         box.addEventListener('pointerup', end);
         box.addEventListener('pointercancel', end);
     }
-    // Default: just under SillyTavern's top bar, near the right edge (clear of the theme's side buttons).
-    // After a drag: wherever the user left it.
+    // Default: just under SillyTavern's top bar, near the right edge. After a drag: wherever the user left it.
     function placeBox() {
         const box = document.getElementById('cpm-box');
         if (!box) return;
@@ -275,9 +442,10 @@
     }
 
     function render() {
-        renderBar(); renderBox(); paintStatus(); addWandItem();
+        renderBar(); renderBox(); paintStatus(); addWandItem(); applyTheme();
         if (!settings().enabled) closePanel(); else if (document.getElementById('cpm-pop')) paintPanel();
     }
+    const anyLoading = () => Object.values(live).some((x) => x.loading);
     function renderBar() {
         const s = settings();
         let bar = document.getElementById('cpm-bar');
@@ -285,21 +453,18 @@
         bar = ensureBar();
         if (!bar) return;
         const list = shownSources();
-        bar.classList.toggle('cpm-loading', state.loading || nano.loading || ds.loading);
+        bar.classList.toggle('cpm-loading', anyLoading());
         bar.classList.toggle('cpm-open', !!s.expanded && list.length > 1);
         if (!list.length) {
-            const msg = s.mainOn !== false && (!getKey() || !s.relay) ? '확장 설정에서 서버 주소와 API 키를 넣어 주세요' : '보일 항목이 다 꺼져 있어요';
+            const msg = !accounts().length ? '확장 설정에서 계정을 추가해 주세요' : accounts().some((a) => a.on !== false && !hasKey(a)) ? '확장 설정에서 키를 넣어 주세요' : '보일 항목이 다 꺼져 있어요';
             bar.innerHTML = `<div class="cpm-row cpm-err"><span class="cpm-text">${msg}</span></div>`;
             return;
         }
-        if (s.expanded && list.length > 1) {
-            const pad = list.some((k) => rowState(k).dday);
-            bar.innerHTML = list.map((k) => rowHtml(k, true, false, pad)).join('');
-            return;
-        }
+        const pad = list.some((id) => rowState(id).dday);
+        if (s.expanded && list.length > 1) { bar.innerHTML = list.map((id) => rowHtml(id, true, false, pad)).join(''); return; }
         const cur = currentSource(list);
-        // Name tag only when it is not the usual meter alone.
-        bar.innerHTML = rowHtml(cur, !(cur === 'main' && list.length < 2), list.length > 1, list.some((k) => rowState(k).dday));
+        // Name tag only when there is more than one account.
+        bar.innerHTML = rowHtml(cur, list.length > 1, list.length > 1, pad);
     }
     function renderBox() {
         const s = settings();
@@ -309,64 +474,21 @@
         box = ensureBox();
         box.dataset.look = s.look;
         box.style.setProperty('--cpm-box-opacity', String(Math.min(100, Math.max(20, Number(s.boxOpacity) || 92)) / 100));
-        placeBox();
-        // Every switched-on service, one line each: name, then what is left.
-        // The one-line pill uses short names and drops the period label so it fits on a phone.
-        const names = { main: mainName(), nano: 'NanoGPT', ds: 'DeepSeek' };
         // Four columns shared by every line (name · number · unit · D-day), so the numbers line up.
-        box.innerHTML = list.map((k) => {
-            const r = rowState(k);
+        box.innerHTML = list.map((id) => {
+            const r = rowState(id);
             const cls = ['cpm-box-row', r.err ? 'cpm-err' : '', r.level ? 'cpm-' + r.level : ''].filter(Boolean).join(' ');
-            return `<div class="${cls}"><span class="cpm-box-name">${escapeHtml(names[k])}</span><span class="cpm-box-num${r.money ? ' cpm-n-money' : ''}"${r.color ? ` style="color:${r.color}"` : ''}>${r.err ? escapeHtml(r.n) : r.numHtml}</span>`
-                + `<span class="cpm-box-unit">${escapeHtml((r.unit || '').replace(/^% .*/, '%'))}</span><span class="cpm-box-dday">${ddHtml(r.dday, r.ddate)}</span></div>`;
+            return `<div class="${cls}"><span class="cpm-box-name">${escapeHtml(accName(accById(id)))}</span><span class="cpm-box-num"${r.color ? ` style="color:${r.color}"` : ''}>${r.err ? escapeHtml(r.n) : r.numHtml}</span>`
+                + `<span class="cpm-box-unit">${escapeHtml(r.unit || '')}</span><span class="cpm-box-dday">${ddHtml(r.dday, r.ddate)}</span></div>`;
         }).join('');
+        placeBox();
     }
 
-    // ---------- 빠른 창: 누르면 뜨는 작은 창 (서비스별 켜기·끄기, 보는 방식, 미터 끄기) ----------
+    // ---------- 빠른 창: 누르면 뜨는 작은 창 (계정별 켜기·끄기, 위치, 보기, 미터 끄기) ----------
     const VIEWS = [['one', '하나씩'], ['all', '전부 한꺼번에']];
     const LOOKS = [['bar', '입력창 위'], ['box', '오른쪽 위']];
     const viewOf = (s) => (s.expanded ? 'all' : 'one');
     const isFloat = () => settings().look !== 'bar';
-    const SRC_KEYS = { main: 'mainOn', nano: 'nanoOn', ds: 'dsOn' };
-    const hasKey = (k) => (k === 'main' ? !!getKey() && !!settings().relay : k === 'nano' ? !!getNanoKey() : !!getDsKey());
-    const refreshOf = (k) => (k === 'main' ? refresh(true) : k === 'nano' ? refreshNano(true) : refreshDs(true));
-
-    // Small grey line under each service: the details that used to live in the popup.
-    // Grey line under each service, same shape for all: left = what is left in detail, right = the date that matters.
-    const md = (d) => `${d.getMonth() + 1}/${d.getDate()}`;
-    const daysLeft = (d) => { const t = dday(d); return t === 'D-DAY' ? '오늘' : t.replace(/^D-(\d+)$/, '$1일'); };
-    function subParts(k) {
-        if (k === 'main') {
-            const u = state.last;
-            if (!u?.ok) return null;
-            const left = u.entitlement ? `${fmt(u.remaining)} / ${fmt(u.entitlement)}` : '';
-            const bill = nextBilling(settings().subDay);
-            const rd = u.reset ? new Date(u.reset) : null;
-            const right = bill ? `결제 ${md(bill)} · ${daysLeft(bill)}` : rd && !isNaN(rd) ? `충전 ${md(rd)} · ${daysLeft(rd)}` : '';
-            return { left, right };
-        }
-        if (k === 'nano') {
-            if (nano.sub) {
-                const names = { today: '오늘', week: '이번 주', month: '이번 달', tokens: '토큰' };
-                const left = nano.sub.filter((q) => q.left != null).map((q) => `${names[q.short] || q.short} ${q.left.toFixed(0)}%`).join(' · ');
-                const e = nano.sub.end ? new Date(nano.sub.end) : null;
-                return { left, right: e && !isNaN(e) ? `구독 끝 ${md(e)} · ${daysLeft(e)}` : '' };
-            }
-            return nano.usd != null ? { left: '충전 잔액', right: '' } : null;
-        }
-        if (k === 'ds') {
-            if (ds.bal == null) return null;
-            const peak = Number(settings().dsPeak);
-            return { left: peak > 0 ? `충전 ${money(peak, ds.cur)}` : '충전 잔액', right: ds.avail ? '' : '잔액 부족' };
-        }
-        return null;
-    }
-    const subHtml = (k) => {
-        const p = subParts(k);
-        if (!p || (!p.left && !p.right)) return '';
-        return `<span>${escapeHtml(p.left)}</span><span>${escapeHtml(p.right)}</span>`;
-    };
-    const subLine = (k) => { const p = subParts(k); return p ? [p.left, p.right].filter(Boolean).join(' · ') : ''; };
 
     let panelAnchor = null;
     function closePanel() {
@@ -387,33 +509,33 @@
         document.body.appendChild(pop);
         paintPanel();
         document.addEventListener('pointerdown', outsidePanel, true);
-        Promise.all([refresh(true), refreshNano(true), refreshDs(true)]).then(paintPanel);
+        refreshAll(true).then(paintPanel);
     }
     function paintPanel() {
         const pop = document.getElementById('cpm-pop');
         if (!pop) return;
+        themeEl(pop);
         const s = settings();
-        const full = { main: mainName(), nano: 'NanoGPT', ds: 'DeepSeek' };
-        const rows = ['main', 'nano', 'ds'].map((k) => {
-            const on = s[SRC_KEYS[k]] !== false;
-            const key = hasKey(k);
+        const rows = accounts().map((a) => {
+            const on = a.on !== false;
+            const key = hasKey(a);
             let val = '', cls = '';
             if (!key) { val = '키 없음'; cls = 'cpm-p-off'; }
             else if (!on) { val = '꺼짐'; cls = 'cpm-p-off'; }
             else {
-                const r = rowState(k);
-                // Same shape as the bar: number + % only (today/week is in the grey line below), so values line up.
-                val = r.err ? escapeHtml(r.n) : `<span class="cpm-n"${r.color ? ` style="color:${r.color}"` : ''}>${r.numHtml}</span>${r.unit ? '<small>%</small>' : ''}`;
+                const r = rowState(a.id);
+                val = r.err ? escapeHtml(r.n) : `<span class="cpm-n"${r.color ? ` style="color:${r.color}"` : ''}>${r.numHtml}</span>${r.unit ? `<small>${escapeHtml(r.unit)}</small>` : ''}`;
                 cls = r.err ? 'cpm-err' : r.level ? 'cpm-' + r.level : '';
             }
-            const sub = key && on ? subHtml(k) : !key ? '<span>확장 설정에서 키를 넣어요</span>' : '';
+            const sub = key && on ? subHtml(a.id) : !key ? '<span>확장 설정에서 키를 넣어요</span>' : '';
             return `<div class="cpm-p-row ${cls}">
-                <div class="cpm-p-main"><span class="cpm-p-name">${escapeHtml(full[k])}</span><span class="cpm-p-val">${val}</span></div>
+                <div class="cpm-p-main"><span class="cpm-p-name">${escapeHtml(accName(a))}</span><span class="cpm-p-val">${val}</span></div>
                 ${sub ? `<div class="cpm-p-sub cpm-sub2">${sub}</div>` : ''}
-                <button type="button" class="cpm-p-switch" role="switch" aria-checked="${on}" data-k="${k}" ${key ? '' : 'disabled'} aria-label="${escapeHtml(full[k])} 켜기/끄기"></button>
+                <button type="button" class="cpm-p-switch" role="switch" aria-checked="${on}" data-id="${escapeHtml(a.id)}" ${key ? '' : 'disabled'} aria-label="${escapeHtml(accName(a))} 켜기/끄기"></button>
             </div>`;
-        }).join('');
-        const when = state.at ? new Date(state.at).toLocaleTimeString('ko-KR', { hour: 'numeric', minute: '2-digit' }) : '';
+        }).join('') || '<div class="cpm-p-row cpm-p-off"><div class="cpm-p-main"><span class="cpm-p-name">계정이 없어요</span></div><div class="cpm-p-sub">확장 설정 맨 아래에서 추가해요</div></div>';
+        const at = Math.max(0, ...Object.values(live).map((x) => x.at));
+        const when = at ? new Date(at).toLocaleTimeString('ko-KR', { hour: 'numeric', minute: '2-digit' }) : '';
         pop.innerHTML = `
             <div class="cpm-p-head"><b>크레딧 미터</b><span class="cpm-p-when">${when ? when + ' 확인' : ''}</span><button type="button" class="cpm-p-icon" data-act="refresh" title="지금 확인">↻</button></div>
             <div class="cpm-p-list">${rows}</div>
@@ -426,10 +548,11 @@
         pop.onclick = (e) => {
             const sw = e.target.closest('.cpm-p-switch');
             if (sw && !sw.disabled) {
-                const k = sw.dataset.k;
-                s[SRC_KEYS[k]] = !(s[SRC_KEYS[k]] !== false);
-                save(); render(); paintPanel();
-                if (s[SRC_KEYS[k]]) refreshOf(k).then(paintPanel);
+                const a = accById(sw.dataset.id);
+                if (!a) return;
+                a.on = a.on === false;
+                save(); render(); paintPanel(); syncSettingsUI();
+                if (a.on) refreshAcc(a, true).then(paintPanel);
                 return;
             }
             const lk = e.target.closest('[data-look]');
@@ -437,7 +560,7 @@
             const vw = e.target.closest('[data-view]');
             if (vw) { s.expanded = vw.dataset.view === 'all'; save(); render(); syncSettingsUI(); return; }
             const act = e.target.closest('[data-act]')?.dataset.act;
-            if (act === 'refresh') Promise.all([refresh(true), refreshNano(true), refreshDs(true)]).then(paintPanel);
+            if (act === 'refresh') refreshAll(true).then(paintPanel);
             if (act === 'off') { s.enabled = false; save(); closePanel(); render(); syncSettingsUI(); toastr?.info?.('크레딧 미터를 껐어요. 요술봉 메뉴에서 다시 켤 수 있어요', '🪙 크레딧 미터'); }
         };
         placePanel();
@@ -450,8 +573,8 @@
         const w = Math.min(300, innerWidth - 16);
         pop.style.width = w + 'px';
         pop.style.left = Math.min(Math.max(8, a.right - w), innerWidth - w - 8) + 'px';
-        if (a.top < innerHeight / 2) { pop.style.top = (a.bottom + 8) + 'px'; pop.style.bottom = 'auto'; }
-        else { pop.style.bottom = (innerHeight - a.top + 8) + 'px'; pop.style.top = 'auto'; }
+        if (a.top < innerHeight / 2) { pop.style.top = (a.bottom + 8) + 'px'; pop.style.bottom = 'auto'; pop.style.maxHeight = (innerHeight - a.bottom - 16) + 'px'; }
+        else { pop.style.bottom = (innerHeight - a.top + 8) + 'px'; pop.style.top = 'auto'; pop.style.maxHeight = (a.top - 16) + 'px'; }
     }
 
     // ---------- 요술봉 메뉴: 미터 전체 켜기·끄기 ----------
@@ -468,7 +591,7 @@
             it.addEventListener('click', () => {
                 const s = settings();
                 s.enabled = !s.enabled; save(); render(); syncSettingsUI();
-                if (s.enabled) { refresh(true); refreshNano(true); refreshDs(true); }
+                if (s.enabled) refreshAll(true);
             });
             menu.appendChild(it);
         }
@@ -476,266 +599,69 @@
     }
     let syncSettingsUI = () => {};
 
-    // 다음 구독 결제일 (매달 N일, 그 달에 N일이 없으면 마지막 날)
-    function nextBilling(n) {
-        n = Number(n);
-        if (!(n >= 1 && n <= 31)) return null;
-        const now = new Date();
-        const at = (y, m) => new Date(y, m, Math.min(n, new Date(y, m + 1, 0).getDate()));
-        let d = at(now.getFullYear(), now.getMonth());
-        const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-        if (d < today) d = at(now.getFullYear(), now.getMonth() + 1);
-        return d;
-    }
-    function dateKo(d) { return `${d.getMonth() + 1}월 ${d.getDate()}일`; }
-
-    function dday(reset) {
-        const d = reset ? new Date(reset) : null;
-        if (!d || isNaN(d)) return '';
-        const day = (x) => new Date(x.getFullYear(), x.getMonth(), x.getDate());
-        const n = Math.round((day(d) - day(new Date())) / 86400000);
-        return n > 0 ? `D-${n}` : 'D-DAY';
-    }
-
-    function resetKo(reset) {
-        const d = reset ? new Date(reset) : null;
-        if (!d || isNaN(d)) return '?';
-        const h = d.getHours();
-        const hh = h === 0 ? '자정' : h < 12 ? `오전 ${h}시` : h === 12 ? '낮 12시' : `오후 ${h - 12}시`;
-        return `${d.getMonth() + 1}월 ${d.getDate()}일 ${hh} (${dday(reset)})`;
-    }
-
-    function showDetail() {
-        const u = state.last;
-        const when = state.at ? new Date(state.at).toLocaleTimeString('ko-KR', { hour: 'numeric', minute: '2-digit' }) : '-';
-        const lines = ['<b>🪙 크레딧 미터</b>', ''];
-        if (mainReady()) lines.push(`<b>${escapeHtml(mainName())}</b>`);
-        if (!mainReady()) { /* main meter off: skip its lines */ } else if (u?.ok && u.percent != null) {
-            lines.push(
-                `남은 양: <b>${Number(u.percent).toFixed(1)}%</b>`,
-                u.entitlement ? `${fmt(u.remaining)} / ${fmt(u.entitlement)} 크레딧` : null,
-                u.entitlement && u.remaining != null ? `이번 달 쓴 양: ${fmt(u.entitlement - u.remaining)} 크레딧` : null,
-                `크레딧 다시 차는 날: ${resetKo(u.reset)}`,
-                nextBilling(settings().subDay) ? `다음 구독 결제: ${dateKo(nextBilling(settings().subDay))} (${dday(nextBilling(settings().subDay))})` : '구독 결제일: 설정에서 넣어 주세요',
-                u.overagePermitted ? '⚠️ 다 쓰면 추가 요금이 나갈 수 있어요' : '다 쓰면 멈춰요 (추가 요금 없음)',
-                u.overage ? `초과 사용: ${fmt(u.overage)}` : null,
-            );
-        } else if (state.error) {
-            lines.push(`오류: ${escapeHtml(state.error)}`);
-        } else {
-            lines.push('아직 숫자를 못 받았어요');
-        }
-        if (mainReady()) lines.push('');
-        if (nanoReady()) {
-            lines.push('', '<b>NanoGPT</b>');
-            if (nano.sub) {
-                lines.push('구독 남은 양');
-                for (const q of nano.sub) {
-                    lines.push(q.left == null
-                        ? `${q.label}: 지금은 못 읽었어요`
-                        : `${q.label}: <b>${q.left.toFixed(1)}%</b>` + (q.remaining != null ? ` (${fmtTok(q.remaining)} 남음)` : '') + (q.reset ? ` · ${resetKo(q.reset)}에 다시 참` : ''));
-                }
-            }
-            if (nano.usd != null) lines.push(`잔액: <b>${usd(nano.usd)}</b>`);
-            if (!nanoHas()) lines.push(nano.error ? `오류: ${escapeHtml(nano.error)}` : '아직 못 받았어요');
-            lines.push('');
-        }
-        if (dsReady()) {
-            lines.push('<b>DeepSeek</b>');
-            if (ds.bal != null) {
-                lines.push(`잔액: <b>${money(ds.bal, ds.cur)}</b>`);
-                if (!ds.avail) lines.push('⚠️ 잔액이 모자라서 지금은 못 써요');
-            } else lines.push(ds.error ? `오류: ${escapeHtml(ds.error)}` : '아직 못 받았어요');
-            lines.push('');
-        }
-        const ef = settings().effort;
-        lines.push(`추론 강도: ${(EFFORTS.find(([v]) => v === ef) || [, ef])[1]}`);
-        lines.push(`<small>마지막 확인 ${when}</small>`);
-        const html = lines.filter((l) => l !== false && l != null).join('<br>').replace(/(<br>){3,}/g, '<br><br>').replace(/^(<br>)+/, '');
-        const popup = ctx().callGenericPopup;
-        if (popup) popup(html, 1 /* TEXT */);
-        else alert(html.replace(/<br>/g, '\n').replace(/<[^>]+>/g, ''));
-    }
-    const escapeHtml = (t) => t.replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
-
     // ---------- 가져오기 ----------
-    async function refresh(manual = false) {
-        const s = settings();
-        const key = getKey();
-        if (!s.enabled || !key || !s.relay || s.mainOn === false) { render(); return; }
-        if (state.loading) return;
-        if (!manual && Date.now() - state.at < 20000) return;
-        state.loading = true; render();
-        try {
-            const base = s.relay.replace(/\/+$/, '');
-            const r = await fetch(`${base}/usage`, { headers: { authorization: `Bearer ${key}` }, cache: 'no-store' });
-            const j = await r.json().catch(() => ({}));
-            if (!r.ok) throw new Error(j?.error?.message || `HTTP ${r.status}`);
-            const prev = state.last?.percent;
-            state.last = j; state.error = '';
-            warnIfCrossed(prev, j.percent);
-        } catch (e) {
-            state.error = String(e.message || e).slice(0, 120);
-            if (manual) toastr?.error?.(state.error, '🪙 크레딧 미터');
-        } finally {
-            state.loading = false; state.at = Date.now(); render();
-        }
-    }
-
-    const NANO_BAL = 'https://nano-gpt.com/api/check-balance';
-    const NANO_SUB = 'https://nano-gpt.com/api/subscription/v1/usage';
-    const fmtTok = (n) => (n >= 1e6 ? (n / 1e6).toFixed(n >= 1e7 ? 0 : 1) + 'M' : n >= 1e4 ? Math.round(n / 1e3) + 'K' : fmt(n));
-    // Subscription quotas, in the order to show them. Older accounts report daily/monthly, newer ones input tokens.
-    const NANO_QUOTAS = [
-        ['dailyInputTokens', '오늘 (입력 토큰)', 'today'],
-        ['weeklyInputTokens', '이번 주 (입력 토큰)', 'week'],
-        ['daily', '오늘', 'today'],
-        ['monthly', '이번 달', 'month'],
-        ['tokens', '토큰', 'tokens'],
-    ];
-    function readSub(j) {
-        if (!j || j.active === false || j.state === 'inactive') return null;
-        const out = [];
-        for (const [k, label, short] of NANO_QUOTAS) {
-            const q = j[k];
-            if (!q || typeof q !== 'object') continue;
-            const used = Number(q.used), rem = Number(q.remaining);
-            let left = null;
-            if (q.degraded || q.remaining == null) left = null;
-            else if (Number.isFinite(used) && Number.isFinite(rem) && used + rem > 0) left = (rem / (used + rem)) * 100;
-            else if (Number.isFinite(Number(q.percentUsed))) left = 100 - Number(q.percentUsed) * 100; // a fraction, may pass 1
-            if (left != null) left = Math.max(0, Math.min(100, left));
-            out.push({ label, short, left, remaining: Number.isFinite(rem) ? rem : null, reset: q.resetAt || null });
-        }
-        if (!out.length) return null;
-        out.end = j.period?.currentPeriodEnd || null; // when this subscription period runs out
-        return out;
-    }
-    // The quota that runs out first decides the chip.
-    function tightest(list) {
-        const known = list.filter((q) => q.left != null);
-        return known.length ? known.reduce((a, b) => (b.left < a.left ? b : a)) : null;
-    }
-    async function askNano(url, method, key) {
-        const go = async (u, headers) => {
-            const r = await fetch(u, { method, headers, cache: 'no-store' });
-            const j = await r.json().catch(() => ({}));
-            if (!r.ok) throw Object.assign(new Error(j?.message || j?.error?.message || `HTTP ${r.status}`), { http: true });
-            return j;
-        };
-        try {
-            return await go(url, { 'x-api-key': key });
-        } catch (e) {
-            if (e.http) throw e;
-            // The browser blocked the direct call: try SillyTavern's own CORS proxy (works when it is turned on).
-            const h = { ...(ctx().getRequestHeaders?.() || {}), 'x-api-key': key };
-            delete h['Content-Type'];
-            try { return await go('/proxy/' + url, h); }
-            catch (e2) { throw e2.http ? e2 : new Error('브라우저가 직접 연결을 막았어요'); }
-        }
-    }
-    async function refreshNano(manual = false) {
-        if (!settings().enabled || !nanoReady()) { render(); return; }
-        if (nano.loading) return;
-        if (!manual && Date.now() - nano.at < 20000) return;
-        nano.loading = true;
-        const key = getNanoKey();
-        const prevUsd = nano.usd;
-        const prevLeft = nano.sub ? tightest(nano.sub)?.left : null;
-        try {
-            // Subscription first; pay-as-you-go balance when there is no active subscription.
-            let sub = null, subErr = null;
-            try { sub = readSub(await askNano(NANO_SUB, 'GET', key)); } catch (e) { subErr = e; }
-            let n = null;
-            if (!sub) {
-                try {
-                    const j = await askNano(NANO_BAL, 'POST', key);
-                    n = Number(j?.usd_balance);
-                    if (!Number.isFinite(n)) throw new Error('잔액 숫자를 못 읽었어요');
-                } catch (e) { throw subErr && !subErr.http ? subErr : e; }
-            }
-            nano.sub = sub; nano.usd = n; nano.error = '';
-            if (sub) {
-                const left = tightest(sub)?.left;
-                warnIfCrossed(prevLeft, left, 'NanoGPT 구독 남은 양이');
-            } else {
-                const t = Number(settings().nanoWarn) || 0;
-                if (prevUsd != null && t > 0 && prevUsd > t && n <= t) toastr?.warning?.(`NanoGPT 잔액이 ${usd(t)} 아래로 내려갔어요`, '🪙 크레딧 미터');
-            }
-        } catch (e) {
-            nano.error = String(e.message || e).slice(0, 120);
-            if (manual) toastr?.error?.(`NanoGPT: ${nano.error}`, '🪙 크레딧 미터');
-        } finally {
-            nano.loading = false; nano.at = Date.now(); render();
-        }
-    }
-
-    async function refreshDs(manual = false) {
-        if (!settings().enabled || !dsReady()) { render(); return; }
-        if (ds.loading) return;
-        if (!manual && Date.now() - ds.at < 20000) return;
-        ds.loading = true;
-        const prev = ds.bal;
-        try {
-            const r = await fetch('https://api.deepseek.com/user/balance', { headers: { authorization: `Bearer ${getDsKey()}`, accept: 'application/json' }, cache: 'no-store' });
-            const j = await r.json().catch(() => ({}));
-            if (!r.ok) throw new Error(j?.error?.message || j?.message || `HTTP ${r.status}`);
-            const infos = Array.isArray(j?.balance_infos) ? j.balance_infos : [];
-            const info = infos.find((x) => x?.currency === 'USD') || infos[0];
-            const n = Number(info?.total_balance);
-            if (!Number.isFinite(n)) throw new Error('잔액 숫자를 못 읽었어요');
-            ds.bal = n; ds.cur = String(info.currency || 'USD'); ds.avail = j.is_available !== false; ds.error = '';
-            // The balance went up (a top-up) or there is no reference yet: this is the new "full".
-            const st = settings();
-            if (!(Number(st.dsPeak) > 0) || n > Number(st.dsPeak) + 0.005 || st.dsPeakCur !== ds.cur) { st.dsPeak = n; st.dsPeakCur = ds.cur; save(); }
-            const t = Number(settings().dsWarn) || 0;
-            if (prev != null && t > 0 && prev > t && n <= t) toastr?.warning?.(`DeepSeek 잔액이 ${money(t, ds.cur)} 아래로 내려갔어요`, '🪙 크레딧 미터');
-        } catch (e) {
-            ds.error = (e instanceof TypeError ? '브라우저가 직접 연결을 막았어요' : String(e.message || e)).slice(0, 120);
-            if (manual) toastr?.error?.(`DeepSeek: ${ds.error}`, '🪙 크레딧 미터');
-        } finally {
-            ds.loading = false; ds.at = Date.now(); render();
-        }
-    }
-
-    function warnIfCrossed(prev, now, what = '크레딧이') {
+    function warnIfCrossed(prev, now, what) {
         if (prev == null || now == null) return;
-        for (const t of [25, 10]) {
-            if (prev > t && now <= t) toastr?.warning?.(`${what} ${t}% 아래로 내려갔어요`, '🪙 크레딧 미터');
+        for (const t of [25, 10]) if (prev > t && now <= t) toastr?.warning?.(`${what} ${t}% 아래로 내려갔어요`, '🪙 크레딧 미터');
+    }
+    async function refreshAcc(a, manual = false) {
+        if (!settings().enabled || !ready(a)) return;
+        const st = S(a.id);
+        if (st.loading) return;
+        if (!manual && Date.now() - st.at < 20000) return;
+        st.loading = true;
+        const prev = st.d;
+        try {
+            const d = await TYPES[a.type].fetch(a, getKey(a.id));
+            st.d = d; st.error = '';
+            const name = accName(a);
+            if (d.kind === 'bal') {
+                // The balance went up (a top-up) or there is no reference yet: this is the new "full".
+                if (!(Number(a.peak) > 0) || d.bal > Number(a.peak) + 0.005 || a.peakCur !== d.cur) { a.peak = d.bal; a.peakCur = d.cur; save(); }
+                const t = Number(a.warn) || 0;
+                if (prev?.kind === 'bal' && t > 0 && prev.bal > t && d.bal <= t) toastr?.warning?.(`${name} 잔액이 ${money(t, d.cur)} 아래로 내려갔어요`, '🪙 크레딧 미터');
+            } else if (d.pct != null) warnIfCrossed(prev?.pct, d.pct, `${name} 남은 양이`);
+        } catch (e) {
+            st.error = (e instanceof TypeError ? '브라우저가 직접 연결을 막았어요' : String(e.message || e)).slice(0, 120);
+            if (manual) toastr?.error?.(`${accName(a)}: ${st.error}`, '🪙 크레딧 미터');
+        } finally {
+            st.loading = false; st.at = Date.now(); render();
         }
     }
+    const refreshAll = (manual = false) => Promise.all(accounts().map((a) => refreshAcc(a, manual))).then(() => render());
 
     function schedule() {
         clearInterval(timer);
         const min = Math.max(1, Number(settings().everyMin) || 5);
-        timer = setInterval(() => { if (!document.hidden) { refresh(); refreshNano(); refreshDs(); } }, min * 60000);
+        timer = setInterval(() => { if (!document.hidden) refreshAll(); }, min * 60000);
     }
 
     // ---------- 설정 화면 ----------
-    let paintNanoCard = null;
-    // Settings top card: every switched-on service, one block each.
+    let paintAcctStates = null;
+    // Settings top card: every switched-on account, one block each.
     function paintStatus() {
-        paintNanoCard?.();
+        paintAcctStates?.();
         const box = document.querySelector('#cpm-status .cpm-st-list');
         if (!box) return;
         const list = shownSources();
         if (!list.length) {
-            box.innerHTML = `<div class="cpm-st-empty">${settings().mainOn !== false && !mainReady() ? '아래 칸에 키를 넣으면 여기 떠요' : '켜 둔 항목이 없어요'}</div>`;
+            box.innerHTML = `<div class="cpm-st-empty">${!accounts().length ? '맨 아래에서 계정을 추가하면 여기 떠요' : '켜 둔 계정이 없거나 키가 비어 있어요'}</div>`;
             return;
         }
-        const full = { main: mainName(), nano: 'NanoGPT', ds: 'DeepSeek' };
-        box.innerHTML = list.map((k) => {
-            const r = rowState(k);
+        box.innerHTML = list.map((id) => {
+            const r = rowState(id);
             const val = r.err ? `<span class="cpm-st-err">${r.html}</span>`
-                : `<span class="cpm-st-n"${r.color ? ` style="color:${r.color}"` : ''}>${r.numHtml}</span><small>${escapeHtml((r.unit || '').replace(/^% .*/, '%'))}</small>`;
-            const sub = subHtml(k);
+                : `<span class="cpm-st-n"${r.color ? ` style="color:${r.color}"` : ''}>${r.numHtml}</span><small>${escapeHtml(r.unit || '')}</small>`;
+            const sub = subHtml(id);
             return `<div class="cpm-st-row">
-                <div class="cpm-st-top"><span class="cpm-st-name">${escapeHtml(full[k])}</span><span class="cpm-st-val">${val}</span></div>
-                ${r.nobar || r.bal ? '' : `<div class="cpm-st-track"><span class="cpm-st-fill" style="width:${r.pct != null ? r.pct : 0}%"></span></div>`}
+                <div class="cpm-st-top"><span class="cpm-st-name">${escapeHtml(accName(accById(id)))}</span><span class="cpm-st-val">${val}</span></div>
+                ${r.nobar || r.bal || r.err ? '' : `<div class="cpm-st-track"><span class="cpm-st-fill" style="width:${r.pct != null ? r.pct : 0}%"></span></div>`}
                 ${sub ? `<div class="cpm-st-sub cpm-sub2">${sub}</div>` : ''}
             </div>`;
         }).join('');
     }
+
+    const pvHtml = (v) => `<span class="cpm-pv cpm-pv-${v}" aria-hidden="true"><i></i></span>`;
 
     function addSettingsUI() {
         const s = settings();
@@ -758,20 +684,26 @@
             <div class="cpm-card">
               <label class="cpm-line"><span>미터 보이기</span><input type="checkbox" id="cpm-enabled" class="cpm-switch"></label>
               <div class="cpm-title cpm-title-gap">위치</div>
-              <div id="cpm-place" class="cpm-seg cpm-seg-2">${LOOKS.map(([v, t]) => `<div class="cpm-seg-btn" data-v="${v}">${t}</div>`).join('')}</div>
+              <div id="cpm-place" class="cpm-seg cpm-seg-2 cpm-seg-pv">${LOOKS.map(([v, t]) => `<div class="cpm-seg-btn" data-v="${v}">${pvHtml(v)}<span>${t}</span></div>`).join('')}</div>
               <div class="cpm-look-only">
-              <div class="cpm-title cpm-title-gap">보기</div>
-              <div id="cpm-look" class="cpm-seg cpm-seg-2">${VIEWS.map(([v, t]) => `<div class="cpm-seg-btn" data-v="${v}">${t}</div>`).join('')}</div>
+                <div class="cpm-title cpm-title-gap">보기</div>
+                <div id="cpm-look" class="cpm-seg cpm-seg-2">${VIEWS.map(([v, t]) => `<div class="cpm-seg-btn" data-v="${v}">${t}</div>`).join('')}</div>
               </div>
               <div class="cpm-hint cpm-look-hint"></div>
             </div>
 
             <div class="cpm-card">
+              <div class="cpm-title">색</div>
+              <div id="cpm-pal" class="cpm-pal">${PALETTES.map((p) => `<div class="cpm-pal-btn" data-v="${p.id}" role="button" tabindex="0"><span class="cpm-pal-sw" style="--a:${p.a};--b:${p.b}"></span><span class="cpm-pal-name">${escapeHtml(p.name)}</span></div>`).join('')}</div>
+              <div class="cpm-title cpm-title-gap">밝기</div>
+              <div id="cpm-mode" class="cpm-seg cpm-seg-3">${MODES.map(([v, t]) => `<div class="cpm-seg-btn" data-v="${v}">${t}</div>`).join('')}</div>
+              <div class="cpm-hint">자동은 실리 테마 글자색을 보고 밝게·어둡게를 골라요</div>
+            </div>
+
+            <div class="cpm-card">
               <div class="cpm-title">보일 항목</div>
-              <label class="cpm-line"><span class="cpm-main-label">기본</span><input type="checkbox" id="cpm-main-on" class="cpm-switch"></label>
-              <label class="cpm-line"><span>NanoGPT</span><input type="checkbox" id="cpm-nano-on" class="cpm-switch"></label>
-              <label class="cpm-line"><span>DeepSeek</span><input type="checkbox" id="cpm-ds-on" class="cpm-switch"></label>
-              <div class="cpm-hint">키는 맨 아래 칸에서 넣어요</div>
+              <div id="cpm-toggles"></div>
+              <div class="cpm-hint">계정은 맨 아래에서 추가하고 키를 넣어요</div>
             </div>
 
             <div class="cpm-card">
@@ -789,64 +721,27 @@
               <div class="cpm-hint">매 턴 바뀌는 기록(관계 장부 등)을 뒤로 옮겨서 캐시가 잘 먹게 해요</div>
             </div>
 
-            <details class="cpm-card cpm-conn" id="cpm-main-card">
-              <summary><span class="cpm-title cpm-main-label">기본</span><span class="cpm-conn-state cpm-main-state"></span></summary>
-              <div class="cpm-field"><span>이름 (막대·설정에 보일 이름)</span><input id="cpm-main-name" type="text" maxlength="16" placeholder="기본"></div>
-              <label class="cpm-line cpm-line-top"><span>결제일 <small class="cpm-muted">(남은 날 표시에 써요)</small></span><span class="cpm-inline">매달 <input id="cpm-subday" type="number" min="1" max="31" placeholder="—"> 일</span></label>
-              <div class="cpm-field"><span>API 키</span><input id="cpm-key" type="password" autocomplete="off" placeholder="gho_..."></div>
-              <div class="cpm-field"><span>서버 주소</span><input id="cpm-relay" type="text" placeholder="https://…/v1"></div>
-              <div class="cpm-hint">키는 이 기기 브라우저에만 저장되고, 위 서버 주소로만 보내져요</div>
-            </details>
-
-            <details class="cpm-card cpm-conn" id="cpm-nano-card">
-              <summary><span class="cpm-title">NanoGPT</span><span class="cpm-conn-state cpm-nano-state"></span></summary>
-              <label class="cpm-line"><span>잔액이 이 아래면 알림</span><span class="cpm-inline">$ <input id="cpm-nano-warn" type="number" min="0" step="0.5"></span></label>
-              <div class="cpm-field"><span>NanoGPT API 키</span><input id="cpm-nano-key" type="password" autocomplete="off" placeholder="sk-nano-..."></div>
-              <div class="cpm-hint">구독 중이면 남은 양(today·week 중 더 적은 쪽), 아니면 충전 잔액을 보여줘요<br>키는 이 기기 브라우저에만 저장되고 NanoGPT로만 보내져요</div>
-            </details>
-
-            <details class="cpm-card cpm-conn" id="cpm-ds-card">
-              <summary><span class="cpm-title">DeepSeek</span><span class="cpm-conn-state cpm-ds-state"></span></summary>
-              <label class="cpm-line"><span>잔액이 이 아래면 알림</span><span class="cpm-inline">$ <input id="cpm-ds-warn" type="number" min="0" step="0.5"></span></label>
-              <div class="cpm-field"><span>DeepSeek API 키</span><input id="cpm-ds-key" type="password" autocomplete="off" placeholder="sk-..."></div>
-              <div class="cpm-hint">미리 충전해 둔 잔액을 보여줘요 · 키는 이 기기 브라우저에만 저장되고 DeepSeek으로만 보내져요</div>
-            </details>
-
+            <div class="cpm-sec">계정</div>
+            <div id="cpm-accts"></div>
+            <div class="cpm-card cpm-add">
+              <div class="cpm-title">＋ 계정 추가</div>
+              <div class="cpm-chips">${Object.entries(TYPES).map(([t, v]) => `<button type="button" class="cpm-chip" data-add="${t}">${escapeHtml(v.label)}</button>`).join('')}</div>
+              <div class="cpm-hint">같은 서비스도 여러 개 넣을 수 있어요 · 이름은 마음대로 · 키는 이 기기 브라우저에만 저장돼요</div>
+            </div>
           </div>
         </div>`;
         host.appendChild(el);
+        themeEl(el);
         const $ = (id) => el.querySelector('#' + id);
-        const paintConn = () => {
-            const ok = !!getKey() && !!s.relay;
-            const st = el.querySelector('.cpm-main-state');
-            st.textContent = s.mainOn === false ? '꺼짐' : ok ? '연결됨' : '설정 필요';
-            st.classList.toggle('ok', ok);
-        };
-        $('cpm-enabled').checked = !!s.enabled;
-        $('cpm-key').value = getKey();
-        $('cpm-relay').value = s.relay;
-        $('cpm-every').value = s.everyMin;
-        if (!getKey() || !s.relay) el.querySelector('#cpm-main-card').open = true;
-        paintConn();
-        const paintName = () => el.querySelectorAll('.cpm-main-label').forEach((x) => { x.textContent = mainName(); });
-        paintName();
-        $('cpm-main-name').value = s.mainName || '';
-        $('cpm-main-name').addEventListener('change', (e) => { s.mainName = e.target.value.trim(); save(); paintName(); render(); });
+
+        // 위치 · 보기
         const paintLook = () => {
             el.querySelectorAll('#cpm-place .cpm-seg-btn').forEach((b) => b.classList.toggle('active', b.dataset.v === s.look));
             el.querySelectorAll('#cpm-look .cpm-seg-btn').forEach((b) => b.classList.toggle('active', b.dataset.v === viewOf(s)));
             el.querySelector('.cpm-look-only').hidden = isFloat();
-            el.querySelector('.cpm-look-hint').innerHTML = isFloat()
-                ? '상단 바 아래 작은 박스에 켜 둔 서비스가 다 떠요 · 끌어서 옮기고, 누르면 켜기·끄기 창'
-                : '누를 때마다 기본 → NanoGPT → DeepSeek → 전부 순서로 넘어가요 (켜 둔 것만) · 꾹 누르면 켜기·끄기 창';
-        };
-        paintLook();
-        syncSettingsUI = () => {
-            $('cpm-enabled').checked = !!s.enabled;
-            $('cpm-main-on').checked = s.mainOn !== false;
-            $('cpm-nano-on').checked = s.nanoOn !== false;
-            $('cpm-ds-on').checked = s.dsOn !== false;
-            paintLook();
+            el.querySelector('.cpm-look-hint').textContent = isFloat()
+                ? '상단 바 아래 작은 박스에 켜 둔 계정이 다 떠요 · 끌어서 옮기고, 누르면 켜기·끄기 창'
+                : '누를 때마다 켜 둔 계정이 하나씩 → 전부 순서로 넘어가요 · 꾹 누르면 켜기·끄기 창';
         };
         $('cpm-place').addEventListener('click', (e) => {
             const b = e.target.closest('.cpm-seg-btn');
@@ -858,49 +753,136 @@
             if (!b) return;
             s.expanded = b.dataset.v === 'all'; save(); paintLook(); render();
         });
-        $('cpm-main-on').checked = s.mainOn !== false;
-        $('cpm-main-on').addEventListener('change', (e) => { s.mainOn = e.target.checked; save(); paintConn(); render(); refresh(true); paintStatus(); });
-        const paintNano = () => {
-            const st = el.querySelector('.cpm-nano-state');
-            const ok = nanoReady();
-            const t = nano.sub ? tightest(nano.sub) : null;
-            st.textContent = !getNanoKey() ? '키 없음' : s.nanoOn === false ? '꺼짐' : t ? `구독 ${t.left.toFixed(0)}%` : nano.usd != null ? usd(nano.usd) : '연결됨';
-            st.classList.toggle('ok', ok);
+
+        // 색 · 밝기
+        const paintTheme = () => {
+            el.querySelectorAll('#cpm-pal .cpm-pal-btn').forEach((b) => b.classList.toggle('active', b.dataset.v === s.palette));
+            el.querySelectorAll('#cpm-mode .cpm-seg-btn').forEach((b) => b.classList.toggle('active', b.dataset.v === s.mode));
         };
-        const paintDs = () => {
-            const st = el.querySelector('.cpm-ds-state');
-            st.textContent = !getDsKey() ? '키 없음' : s.dsOn === false ? '꺼짐' : ds.bal != null ? money(ds.bal, ds.cur) : '연결됨';
-            st.classList.toggle('ok', dsReady());
+        const pickPal = (e) => {
+            const b = e.target.closest('.cpm-pal-btn');
+            if (!b || (e.type === 'keydown' && e.key !== 'Enter' && e.key !== ' ')) return;
+            e.preventDefault?.();
+            s.palette = b.dataset.v; save(); paintTheme(); render();
         };
-        paintNanoCard = () => { paintNano(); paintDs(); };
-        $('cpm-ds-on').checked = s.dsOn !== false;
-        $('cpm-ds-warn').value = s.dsWarn;
-        $('cpm-ds-key').value = getDsKey();
-        paintDs();
-        $('cpm-ds-on').addEventListener('change', (e) => { s.dsOn = e.target.checked; save(); paintDs(); render(); refreshDs(true); });
-        $('cpm-ds-warn').addEventListener('change', (e) => { const n = Math.max(0, Number(e.target.value) || 0); s.dsWarn = n; e.target.value = n; save(); render(); });
-        $('cpm-ds-key').addEventListener('change', (e) => { setDsKey(e.target.value.trim()); s.dsPeak = 0; ds = { bal: null, cur: '', avail: true, error: '', loading: false, at: 0 }; paintDs(); render(); refreshDs(true); });
-        $('cpm-nano-on').checked = s.nanoOn !== false;
-        $('cpm-nano-warn').value = s.nanoWarn;
-        $('cpm-nano-key').value = getNanoKey();
-        paintNano();
-        $('cpm-nano-on').addEventListener('change', (e) => { s.nanoOn = e.target.checked; save(); paintNano(); render(); refreshNano(true); });
-        $('cpm-nano-warn').addEventListener('change', (e) => { const n = Math.max(0, Number(e.target.value) || 0); s.nanoWarn = n; e.target.value = n; save(); render(); });
-        $('cpm-nano-key').addEventListener('change', (e) => { setNanoKey(e.target.value.trim()); nano = { usd: null, sub: null, error: '', loading: false, at: 0 }; paintNano(); render(); refreshNano(true); });
-        $('cpm-enabled').addEventListener('change', (e) => { s.enabled = e.target.checked; save(); render(); refresh(true); });
-        $('cpm-key').addEventListener('change', (e) => { setKey(e.target.value.trim()); state.last = null; paintConn(); refresh(true); });
-        $('cpm-relay').addEventListener('change', (e) => { s.relay = e.target.value.trim(); save(); paintConn(); refresh(true); });
-        $('cpm-every').addEventListener('change', (e) => { s.everyMin = Math.max(1, Number(e.target.value) || 5); e.target.value = s.everyMin; save(); schedule(); });
-        $('cpm-subday').value = s.subDay || '';
-        $('cpm-subday').addEventListener('change', (e) => {
-            const n = Math.round(Number(e.target.value));
-            s.subDay = n >= 1 && n <= 31 ? n : 0;
-            e.target.value = s.subDay || '';
-            save(); render();
+        $('cpm-pal').addEventListener('click', pickPal);
+        $('cpm-pal').addEventListener('keydown', pickPal);
+        $('cpm-mode').addEventListener('click', (e) => {
+            const b = e.target.closest('.cpm-seg-btn');
+            if (!b) return;
+            s.mode = b.dataset.v; save(); paintTheme(); render();
         });
-        $('cpm-test').addEventListener('click', () => { refresh(true); refreshNano(true); refreshDs(true); });
+
+        // 보일 항목: 계정마다 스위치
+        const paintToggles = () => {
+            const list = accounts();
+            $('cpm-toggles').innerHTML = list.length
+                ? list.map((a) => `<label class="cpm-line"><span>${escapeHtml(accName(a))}${hasKey(a) ? '' : ' <small class="cpm-muted">키 없음</small>'}</span><input type="checkbox" class="cpm-switch" data-id="${escapeHtml(a.id)}"${a.on !== false ? ' checked' : ''}></label>`).join('')
+                : '<div class="cpm-st-empty">아직 계정이 없어요</div>';
+        };
+        $('cpm-toggles').addEventListener('change', (e) => {
+            const a = accById(e.target.dataset.id);
+            if (!a) return;
+            a.on = e.target.checked; save(); render(); paintAccounts();
+            if (a.on) refreshAcc(a, true);
+        });
+
+        // 계정 카드
+        const stateOf = (a) => {
+            if (!getKey(a.id)) return ['키 없음', false];
+            if (TYPES[a.type].relay && !a.relay) return ['주소 필요', false];
+            if (a.on === false) return ['꺼짐', false];
+            const st = S(a.id);
+            if (st.error) return ['오류', false];
+            const r = st.d ? rowState(a.id) : null;
+            return [r && !r.err ? `${r.pre || ''}${r.n}${r.unit === '%' ? '%' : ''}` : '연결됨', true];
+        };
+        const acctHtml = (a, open) => {
+            const T = TYPES[a.type];
+            return `<details class="cpm-card cpm-conn cpm-acct" data-id="${escapeHtml(a.id)}"${open ? ' open' : ''}>
+              <summary><span class="cpm-title cpm-acct-name"></span><span class="cpm-acct-type">${escapeHtml(T.label)}</span><span class="cpm-conn-state"></span></summary>
+              <div class="cpm-field"><span>이름 <small class="cpm-muted">(막대·박스에 보일 이름)</small></span><input data-f="name" type="text" maxlength="20" placeholder="${escapeHtml(T.def)}"></div>
+              ${T.relay ? '<div class="cpm-field"><span>서버 주소</span><input data-f="relay" type="text" placeholder="https://…/v1"></div>' : ''}
+              <div class="cpm-field"><span>API 키</span><input data-f="key" type="password" autocomplete="off" placeholder="${escapeHtml(T.keyPh)}"></div>
+              <label class="cpm-line cpm-line-top"><span>결제일 <small class="cpm-muted">(남은 날 표시에 써요)</small></span><span class="cpm-inline">매달 <input data-f="subDay" type="number" min="1" max="31" placeholder="—"> 일</span></label>
+              ${T.bal ? '<label class="cpm-line"><span>잔액이 이 아래면 알림</span><span class="cpm-inline"><span class="cpm-cur">$</span> <input data-f="warn" type="number" min="0" step="0.5"></span></label>' : ''}
+              <div class="cpm-hint">${escapeHtml(T.hint)}</div>
+              <button type="button" class="cpm-del" data-del="${escapeHtml(a.id)}">이 계정 지우기</button>
+            </details>`;
+        };
+        const paintAccounts = (openId) => {
+            const box = $('cpm-accts');
+            const opened = new Set([...box.querySelectorAll('details[open]')].map((d) => d.dataset.id));
+            if (openId) opened.add(openId);
+            box.innerHTML = accounts().map((a) => acctHtml(a, opened.has(a.id) || !hasKey(a))).join('');
+            box.querySelectorAll('.cpm-acct').forEach((card) => {
+                const a = accById(card.dataset.id);
+                const f = (k) => card.querySelector(`[data-f="${k}"]`);
+                f('name').value = a.name || '';
+                if (f('relay')) f('relay').value = a.relay || '';
+                f('key').value = getKey(a.id);
+                f('subDay').value = a.subDay || '';
+                if (f('warn')) f('warn').value = a.warn ?? 2;
+            });
+            paintAcctStates();
+            paintToggles();
+        };
+        paintAcctStates = () => {
+            el.querySelectorAll('#cpm-accts .cpm-acct').forEach((card) => {
+                const a = accById(card.dataset.id);
+                if (!a) return;
+                card.querySelector('.cpm-acct-name').textContent = accName(a);
+                const [txt, ok] = stateOf(a);
+                const st = card.querySelector('.cpm-conn-state');
+                st.textContent = txt;
+                st.classList.toggle('ok', ok);
+                const cur = card.querySelector('.cpm-cur');
+                if (cur) cur.textContent = sym(S(a.id).d?.cur || a.peakCur);
+            });
+        };
+        $('cpm-accts').addEventListener('change', (e) => {
+            const card = e.target.closest('.cpm-acct');
+            const a = card && accById(card.dataset.id);
+            const k = e.target.dataset.f;
+            if (!a || !k) return;
+            const v = e.target.value.trim();
+            if (k === 'key') { setKey(a.id, v); delete live[a.id]; a.peak = 0; }
+            else if (k === 'relay') { a.relay = v; delete live[a.id]; }
+            else if (k === 'name') a.name = v;
+            else if (k === 'subDay') { const n = Math.round(Number(v)); a.subDay = n >= 1 && n <= 31 ? n : 0; e.target.value = a.subDay || ''; }
+            else if (k === 'warn') { a.warn = Math.max(0, Number(v) || 0); e.target.value = a.warn; }
+            save(); paintAcctStates(); paintToggles(); render();
+            if (k === 'key' || k === 'relay') refreshAcc(a, true);
+        });
+        $('cpm-accts').addEventListener('click', (e) => {
+            const del = e.target.closest('[data-del]');
+            if (!del) return;
+            const a = accById(del.dataset.del);
+            if (!a || !confirm(`「${accName(a)}」 계정을 지울까요? 이 기기에 저장된 키도 같이 지워져요.`)) return;
+            setKey(a.id, '');
+            delete live[a.id];
+            s.accounts = s.accounts.filter((x) => x.id !== a.id);
+            if (s.show === a.id) delete s.show;
+            save(); paintAccounts(); render();
+        });
+        el.querySelector('.cpm-add').addEventListener('click', (e) => {
+            const b = e.target.closest('[data-add]');
+            if (!b) return;
+            const type = b.dataset.add;
+            const same = accounts().filter((a) => a.type === type).length;
+            const id = `${type}_${Date.now().toString(36)}`;
+            s.accounts.push({ id, type, name: same ? `${TYPES[type].def} ${same + 1}` : '', on: true, subDay: 0, warn: TYPES[type].bal ? 2 : undefined, relay: '' });
+            save(); paintAccounts(id); render();
+            setTimeout(() => el.querySelector(`.cpm-acct[data-id="${id}"] [data-f="${TYPES[type].relay ? 'relay' : 'key'}"]`)?.focus(), 50);
+        });
+
+        // 나머지
+        $('cpm-enabled').checked = !!s.enabled;
+        $('cpm-enabled').addEventListener('change', (e) => { s.enabled = e.target.checked; save(); render(); if (s.enabled) refreshAll(true); });
+        $('cpm-every').value = s.everyMin;
+        $('cpm-every').addEventListener('change', (e) => { s.everyMin = Math.max(1, Number(e.target.value) || 5); e.target.value = s.everyMin; save(); schedule(); });
+        $('cpm-test').addEventListener('click', () => refreshAll(true));
         const paintEffort = () => el.querySelectorAll('#cpm-effort .cpm-seg-btn').forEach((b) => b.classList.toggle('active', b.dataset.v === s.effort));
-        paintEffort();
         $('cpm-guard').checked = s.cacheGuard !== false;
         $('cpm-guard').addEventListener('change', (e) => { s.cacheGuard = e.target.checked; save(); });
         $('cpm-effort').addEventListener('click', (e) => {
@@ -909,6 +891,12 @@
             s.effort = btn.dataset.v; save(); paintEffort();
             toastr?.info?.(s.effort === 'off' ? '추론 강도를 따로 붙이지 않아요 (모델 기본값)' : `추론 강도를 ${btn.textContent}(으)로 고정했어요`, '🪙 크레딧 미터');
         });
+
+        syncSettingsUI = () => {
+            $('cpm-enabled').checked = !!s.enabled;
+            paintLook(); paintTheme(); paintToggles(); paintAcctStates();
+        };
+        paintLook(); paintTheme(); paintEffort(); paintAccounts();
         paintStatus();
     }
 
@@ -972,32 +960,32 @@
         const c = ctx();
         if (!c) return setTimeout(init, 500);
         settings();
-        migrateKey();
         addSettingsUI();
         render();
-        refresh(true);
-        refreshNano(true);
-        refreshDs(true);
+        refreshAll(true);
         schedule();
         const ev = c.eventSource, T = c.event_types || c.eventTypes;
         if (ev && T) {
-            const later = () => { clearTimeout(afterMsgTimer); afterMsgTimer = setTimeout(() => { refresh(true); refreshNano(true); refreshDs(true); }, 4000); };
+            const later = () => { clearTimeout(afterMsgTimer); afterMsgTimer = setTimeout(() => refreshAll(true), 4000); };
             ev.on(T.MESSAGE_RECEIVED, later);
             ev.on(T.CHAT_CHANGED, () => setTimeout(render, 300));
+            if (T.SETTINGS_UPDATED) ev.on(T.SETTINGS_UPDATED, () => { if (settings().mode === 'auto') applyTheme(); });
             if (T.CHAT_COMPLETION_SETTINGS_READY) {
                 ev.on(T.CHAT_COMPLETION_SETTINGS_READY, applyEffort);
                 ev.on(T.CHAT_COMPLETION_SETTINGS_READY, guardCache);
             }
         }
-        document.addEventListener('visibilitychange', () => { if (!document.hidden) { refresh(); refreshNano(); refreshDs(); } });
-        // 다른 확장이 입력창 주변을 다시 그려도 막대가 사라지지 않게
+        document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshAll(); });
         window.addEventListener('resize', placeBox);
         window.addEventListener('resize', placePanel);
+        // 실리 테마를 바꾸면(자동일 때) 색도 따라가게
+        new MutationObserver(() => { if (settings().mode === 'auto') applyTheme(); })
+            .observe(document.documentElement, { attributes: true, attributeFilter: ['style', 'class'] });
+        // 다른 확장이 입력창 주변을 다시 그려도 막대가 사라지지 않게
         new MutationObserver(() => {
             const s = settings();
             if ((s.enabled && (isFloat() ? !document.getElementById('cpm-box') && shownSources().length : !document.getElementById('cpm-bar'))) || !document.getElementById('cpm-wand')) render();
-        })
-            .observe(document.body, { childList: true, subtree: false });
+        }).observe(document.body, { childList: true, subtree: false });
     }
 
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
