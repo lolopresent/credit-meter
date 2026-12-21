@@ -679,7 +679,7 @@
         }).join('');
         wrap.innerHTML = `<div class="cpm-al-card" role="alertdialog" aria-modal="true" aria-labelledby="cpm-al-title">
             <button type="button" class="cpm-al-x" aria-label="닫기">×</button>
-            <div class="cpm-al-siren" aria-hidden="true">🚨</div>
+            <div class="cpm-al-sirenbox" aria-hidden="true"><span class="cpm-al-siren">🚨</span><i class="cpm-al-spark s1">✦</i><i class="cpm-al-spark s2">✦</i><i class="cpm-al-spark s3">✦</i><i class="cpm-al-spark s4">✦</i></div>
             <div class="cpm-al-title" id="cpm-al-title">오늘은 결제일이에요</div>
             <div class="cpm-al-list">${rows}</div>
             <div class="cpm-al-hint">카드 잔액이나 구독 갱신을 확인해 보세요</div>
