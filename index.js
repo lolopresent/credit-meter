@@ -1,12 +1,12 @@
 // 🪙 크레딧 미터 — 입력창 위(또는 오른쪽 위 박스)에 API 크레딧 남은 양을 보여줌
 (() => {
     const NAME = 'credit_meter';
-    const VERSION = '1.8.0';
+    const VERSION = '1.8.1';
     // 업데이트하면 한 번 보여줄 새 기능
-    const WHATS_NEW = '지난 답장이 얼마나 캐시됐는지 보기';
+    const WHATS_NEW = '설정 정리';
     // 설정 맨 아래 「업데이트 내역」 (최신이 위, 최근 3개만 보임)
     const CHANGELOG = [
-        ['1.8.0', '설정에 지난 답장 캐시 표시 추가'],
+        ['1.8.1', '설정 정리'],
         ['1.7.2', '계정 추가를 접어 두기, 설정 맨 아래 업데이트 내역'],
         ['1.7.1', '요술봉 메뉴 아이콘 줄 맞춤, 업데이트 알림 새 디자인·끄기'],
         ['1.7.0', '「직접 입력」 계정: 남은 양·처음 양·단위·만료일 적어 두기, 만료일 경고'],
@@ -57,7 +57,7 @@
         if (s.look !== 'box') s.look = 'bar'; // bar = the line above the input, box = the little box at the top right
         if (!PALETTES.some((p) => p.id === s.palette)) s.palette = 'serenity';
         if (!MODES.some(([v]) => v === s.mode)) s.mode = 'auto';
-        delete s.cacheGuard; // 1.8.0에서 없앤 설정
+        delete s.cacheGuard; // 없앤 설정
         if (!Array.isArray(s.accounts)) migrateAccounts(s);
         return s;
     }
@@ -829,10 +829,6 @@
               <div class="cpm-hint">한 번 고르면 바꿀 때까지 유지돼요 · 높을수록 크레딧이 빨리 줄어요 · <b>low</b> 추천<br>none은 아무것도 안 붙여서 모델 기본값대로 생각해요</div>
             </div>
 
-            <div class="cpm-card">
-              <div id="cpm-cache" class="cpm-cache"></div>
-            </div>
-
             <div class="cpm-sec">계정</div>
             <div id="cpm-accts"></div>
             <details class="cpm-card cpm-conn cpm-add"${s.accounts.length ? '' : ' open'}>
@@ -1022,7 +1018,6 @@
         $('cpm-every').addEventListener('change', (e) => { s.everyMin = Math.max(1, Number(e.target.value) || 5); e.target.value = s.everyMin; save(); schedule(); });
         $('cpm-test').addEventListener('click', () => refreshAll(true));
         const paintEffort = () => el.querySelectorAll('#cpm-effort .cpm-seg-btn').forEach((b) => b.classList.toggle('active', b.dataset.v === s.effort));
-        paintCache();
         $('cpm-effort').addEventListener('click', (e) => {
             const btn = e.target.closest('.cpm-seg-btn');
             if (!btn) return;
@@ -1037,86 +1032,6 @@
         };
         paintLook(); paintTheme(); paintEffort(); paintAccounts();
         paintStatus();
-    }
-
-    // ---------- 지난 답장 캐시 (보기만 함, 프롬프트는 안 건드림) ----------
-    let lastPrompt = null; // { chat, text } — 직전에 보낸 것
-    let cacheStat = null; // { same, hit, total, state }
-    function notePrompt(data) {
-        const msgs = data?.messages;
-        // 번역·요약 같은 뒷작업 요청은 세지 않음
-        if (!Array.isArray(msgs) || data.type === 'quiet' || data.type === 'impersonate') return;
-        const c = ctx();
-        const chat = `${c?.characterId ?? ''}/${c?.groupId ?? ''}/${c?.chatId ?? ''}`;
-        const text = msgs.map((m) => `${m?.role}\n${typeof m?.content === 'string' ? m.content : JSON.stringify(m?.content ?? '')}`).join('\n');
-        let same = null;
-        if (lastPrompt?.chat === chat && text.length) {
-            const old = lastPrompt.text;
-            let n = 0;
-            while (n < text.length && n < old.length && text.charCodeAt(n) === old.charCodeAt(n)) n++;
-            same = Math.floor(n / text.length * 100);
-        }
-        lastPrompt = { chat, text };
-        cacheStat = { same, state: 'wait' };
-        paintCache();
-    }
-
-    // Token counts are named differently by each service. Returns null when none are reported.
-    function readCacheUsage(j) {
-        const u = j?.usage || j?.message?.usage || j?.response?.usage;
-        const g = j?.usageMetadata;
-        const n = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
-        if (g && n(g.promptTokenCount) !== null) return { hit: n(g.cachedContentTokenCount) ?? 0, total: g.promptTokenCount };
-        if (!u) return null;
-        if (n(u.cache_read_input_tokens) !== null && n(u.input_tokens) !== null) { // Claude: input_tokens는 캐시를 뺀 값
-            return { hit: u.cache_read_input_tokens, total: u.input_tokens + u.cache_read_input_tokens + (n(u.cache_creation_input_tokens) ?? 0) };
-        }
-        const total = n(u.prompt_tokens) ?? n(u.input_tokens);
-        const hit = n(u.prompt_tokens_details?.cached_tokens) ?? n(u.input_tokens_details?.cached_tokens) ?? n(u.prompt_cache_hit_tokens) ?? n(u.cached_tokens);
-        return total && hit !== null ? { hit, total } : null;
-    }
-    async function readReply(res, stat) {
-        let found = null;
-        try {
-            const text = await res.text();
-            const docs = /^\s*\{/.test(text) ? [text] : text.split('\n').filter((l) => l.startsWith('data:') && /usage/i.test(l)).map((l) => l.slice(5));
-            for (const d of docs) {
-                try { const f = readCacheUsage(JSON.parse(d)); if (f && (!found || f.total >= found.total)) found = f; } catch { /* 조각난 줄 */ }
-            }
-        } catch { /* 중간에 멈춤 */ }
-        Object.assign(stat, found || {}, { state: found ? 'ok' : 'none' });
-        paintCache();
-    }
-    // Only looks at a copy of the reply; the request and the original reply pass through untouched.
-    function watchReplies() {
-        const orig = window.fetch;
-        window.fetch = function (...args) {
-            const p = orig.apply(this, args);
-            try {
-                const url = String(args[0]?.url ?? args[0]);
-                const body = args[1]?.body;
-                if (url.includes('/api/backends/chat-completions/generate') && typeof body === 'string' && !/"type":"(?:quiet|impersonate)"/.test(body) && cacheStat?.state === 'wait') {
-                    const stat = cacheStat;
-                    stat.state = 'reading';
-                    p.then((res) => { if (res.ok) readReply(res.clone(), stat); else { stat.state = 'none'; paintCache(); } }).catch(() => { stat.state = 'none'; paintCache(); });
-                }
-            } catch { /* 원래 요청에는 영향 없음 */ }
-            return p;
-        };
-    }
-
-    function paintCache() {
-        const box = document.getElementById('cpm-cache');
-        if (!box) return;
-        const c = cacheStat;
-        if (!c) { box.innerHTML = '<div class="cpm-cache-sub">답장을 한 번 받으면 캐시가 먹혔는지 여기에 보여줘요</div>'; return; }
-        const pct = c.state === 'ok' ? Math.round(c.hit / c.total * 100) : null;
-        const same = c.same === null ? '이 채팅의 첫 요청이라 비교할 게 없어요' : `직전 요청과 똑같은 앞부분 ${c.same}%`;
-        const head = pct !== null ? `${pct}%` : c.state === 'none' ? '알 수 없음' : '받는 중…';
-        const sub = pct !== null ? `입력 ${c.total.toLocaleString()}토큰 중 ${c.hit.toLocaleString()} · ${same}`
-            : c.state === 'none' ? `서비스가 캐시 수치를 안 알려줬어요 · ${same}` : same;
-        box.innerHTML = `<div class="cpm-cache-top"><span>지난 답장 캐시</span><b>${head}</b></div>`
-            + `<div class="cpm-cache-track"><i style="width:${pct ?? 0}%"></i></div><div class="cpm-cache-sub">${sub}</div>`;
     }
 
     // ---------- 추론 강도 고정 ----------
@@ -1168,8 +1083,6 @@
             if (T.SETTINGS_UPDATED) ev.on(T.SETTINGS_UPDATED, () => { if (settings().mode === 'auto') applyTheme(); });
             if (T.CHAT_COMPLETION_SETTINGS_READY) {
                 ev.on(T.CHAT_COMPLETION_SETTINGS_READY, applyEffort);
-                ev.on(T.CHAT_COMPLETION_SETTINGS_READY, notePrompt);
-                watchReplies();
             }
         }
         document.addEventListener('visibilitychange', () => { if (!document.hidden) { refreshAll(); checkBillDay(); } });
