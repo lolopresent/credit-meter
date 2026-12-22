@@ -587,3 +587,10 @@
 #cpm-settings .cpm-log-t { color: var(--cpm-ink); }
 #cpm-settings[data-cpm-mode=dark] .cpm-log-now,
 #cpm-settings[data-cpm-mode=dark] .cpm-log-list li:first-child .cpm-log-v { color: #30d158; }
+
+/* 캐시 적중률 */
+#cpm-settings .cpm-cache-top { display: flex; justify-content: space-between; align-items: baseline; font-size: .92em; }
+#cpm-settings .cpm-cache-top b { font-variant-numeric: tabular-nums; color: var(--cpm-ink); }
+#cpm-settings .cpm-cache-track { height: 6px; margin: 6px 0; border-radius: 99px; background: var(--cpm-track); overflow: hidden; }
+#cpm-settings .cpm-cache-track i { display: block; height: 100%; border-radius: 99px; background: linear-gradient(90deg, var(--cpm-a, #92a8d1), var(--cpm-b, #f7cac9)); }
+#cpm-settings .cpm-cache-sub { font-size: .78em; color: var(--cpm-sub); line-height: 1.45; }
