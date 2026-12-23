@@ -79,9 +79,8 @@
 /* 이름 칸: 박스처럼 작은 회색 대문자 */
 #cpm-bar .cpm-src {
     flex: none;
-    width: 64px;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    display: grid;
+    max-width: 42%;
     font-size: 0.68em;
     font-weight: 700;
     letter-spacing: .05em;
@@ -89,6 +88,11 @@
     color: var(--cpm-sub);
     white-space: nowrap;
 }
+#cpm-bar .cpm-src > span { grid-area: 1 / 1; }
+.cpm-nm { display: flex; align-items: flex-start; min-width: 0; }
+.cpm-nm-t { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#cpm-bar .cpm-nm .cpm-lamp { margin: -1px 0 0 2px; }
+#cpm-bar .cpm-src-ghost { visibility: hidden; }
 /* D-day: 박스처럼 테두리 없는 작은 회색 글자, 사흘 남으면 진하게 */
 #cpm-bar .cpm-dday {
     flex: none;
@@ -104,7 +108,7 @@
 #cpm-bar .cpm-err .cpm-track { display: none; }
 #cpm-bar .cpm-err .cpm-text { flex: 1 1 auto; font-weight: 500; opacity: .75; overflow: hidden; text-overflow: ellipsis; }
 #cpm-bar.cpm-loading .cpm-fill { opacity: .6; }
-/* 잔액(최대치 없음): 막대 없이 금액만 */
+/* 쓴 금액만 아는 계정(가득이 없음): 막대 없이 금액만 */
 #cpm-bar .cpm-bal .cpm-track { visibility: hidden; }
 
 /* ---------- 오른쪽 위 (박스 / 한 줄) — 글라스모피즘 ---------- */
@@ -308,8 +312,8 @@
 /* 숫자·D-day 칸 폭을 줄마다 같게: 항목을 넘기거나 펼쳐도 막대 길이와 숫자 위치가 그대로 */
 #cpm-bar .cpm-row:not(.cpm-err) .cpm-text { width: auto; }
 #cpm-bar .cpm-row:not(.cpm-err) .cpm-text > small { display: inline-block; width: 13px; }
-#cpm-bar .cpm-n { display: inline-block; min-width: 52px; text-align: right; }
-#cpm-bar .cpm-dday { width: 38px; text-align: right; } /* 「D-」가 줄마다 같은 자리에서 시작 */
+#cpm-bar .cpm-n { display: inline-block; min-width: max(52px, var(--cpm-nw, 0em)); text-align: right; }
+#cpm-bar .cpm-dday { min-width: max(38px, var(--cpm-dw, 0em)); text-align: right; } /* 「D-」가 줄마다 같은 자리에서 시작 */
 #cpm-bar .cpm-pre, #cpm-box .cpm-pre, #cpm-pop .cpm-pre, #cpm-settings .cpm-pre { font-size: 1em; font-weight: inherit; margin-right: 0; }
 #cpm-pop .cpm-p-val { min-width: 64px; text-align: right; }
 #cpm-pop .cpm-p-val .cpm-n { display: inline-block; min-width: 44px; text-align: right; }
@@ -334,9 +338,8 @@
 #cpm-settings .cpm-st-row .cpm-st-sub { margin-top: 4px; }
 #cpm-settings .cpm-st-err { font-size: .8em; font-weight: 500; color: var(--cpm-sub); }
 #cpm-settings .cpm-st-empty { font-size: .85em; color: var(--cpm-sub); padding: 6px 0; }
-/* 금액 줄(DeepSeek): 막대 없이 조금 낮게 */
-#cpm-bar .cpm-row.cpm-bal { min-height: 20px; }
-#cpm-bar.cpm-open .cpm-row.cpm-bal { padding: 2px 0; }
+/* 펼쳤을 때 모든 줄 높이를 똑같이 (막대 없는 줄도) */
+#cpm-bar.cpm-open { display: grid; grid-template-columns: minmax(0, 1fr); grid-auto-rows: 1fr; }
 /* $는 숫자 앞, 숫자 끝은 % 줄과 같은 자리 */
 #cpm-bar .cpm-row:not(.cpm-err) .cpm-text > .cpm-n:last-child { margin-right: 13px; }
 /* 설명 줄: 왼쪽 자세한 양, 오른쪽 날짜 — 모든 서비스가 같은 모양 */
@@ -426,29 +429,24 @@
 }
 #cpm-settings .cpm-chip:active { transform: scale(.96); }
 #cpm-box .cpm-box-row { grid-template-columns: minmax(30px, 72px) 34px 12px 24px; }
-#cpm-box .cpm-box-name { overflow: hidden; text-overflow: ellipsis; padding-right: 4px; }
+#cpm-box .cpm-box-name { padding-right: 4px; }
 #cpm-pop { overflow-y: auto; }
 #cpm-pop[data-cpm-mode=dark] { background: var(--cpm-pop-bg); }
 #cpm-settings .cpm-sec { color: var(--SmartThemeBodyColor, var(--cpm-sub)); opacity: .7; }
 
 /* ---------- 결제일 경고등 ---------- */
-.cpm-lamp { display: inline-block; flex: none; width: 7px; height: 7px; border-radius: 50%; vertical-align: middle; }
-.cpm-lamp-today { background: #e5484d; box-shadow: 0 0 0 0 rgba(229, 72, 77, .55); animation: cpm-lamp 1.6s ease-out infinite; }
-.cpm-lamp-soon { background: #f0a020; }
-@keyframes cpm-lamp { 0% { box-shadow: 0 0 0 0 rgba(229, 72, 77, .55); } 70% { box-shadow: 0 0 0 6px rgba(229, 72, 77, 0); } 100% { box-shadow: 0 0 0 0 rgba(229, 72, 77, 0); } }
-@media (prefers-reduced-motion: reduce) { .cpm-lamp-today { animation: none; } }
-#cpm-box .cpm-lamp { width: 5px; height: 5px; margin: 0 3px 1px 0; }
-#cpm-pop .cpm-p-name .cpm-lamp, #cpm-settings .cpm-st-name .cpm-lamp { margin: 0 0 2px 6px; }
-#cpm-box .cpm-lamp-today { box-shadow: none; animation: cpm-blink 1.2s ease-in-out infinite; }
-@keyframes cpm-blink { 50% { opacity: .25; } }
-@media (prefers-reduced-motion: reduce) { #cpm-box .cpm-lamp-today { animation: none; } }
+.cpm-lamp { display: inline-block; flex: none; width: 7px; height: 7px; overflow: visible; vertical-align: middle; }
+.cpm-lamp-today { fill: #e5484d; }
+.cpm-lamp-soon { fill: #f0a020; }
+#cpm-box .cpm-lamp { width: 5px; height: 5px; margin: -1px 0 0 1px; }
+#cpm-pop .cpm-p-name .cpm-lamp, #cpm-settings .cpm-st-name .cpm-lamp { margin: 0 0 0 3px; vertical-align: .55em; }
 
 /* 결제일 경고창의 큰 경고등 */
 .cpm-alarm-lamp { width: 18px; height: 18px; margin: 8px auto 0; border-radius: 50%; background: radial-gradient(circle at 35% 35%, #ff8a8d, #e5484d 60%); animation: cpm-alarm 1.4s ease-out infinite; }
 @keyframes cpm-alarm { 0% { box-shadow: 0 0 0 0 rgba(229, 72, 77, .6); } 70% { box-shadow: 0 0 0 14px rgba(229, 72, 77, 0); } 100% { box-shadow: 0 0 0 0 rgba(229, 72, 77, 0); } }
 @media (prefers-reduced-motion: reduce) { .cpm-alarm-lamp { animation: none; } }
 /* 박스: D-DAY가 잘리지 않게 날짜 칸을 넓게 */
-#cpm-box .cpm-box-row { grid-template-columns: minmax(30px, 72px) 34px 12px 34px; }
+#cpm-box .cpm-box-row { grid-template-columns: minmax(30px, 72px) 34px 12px var(--cpm-bdw, 34px); }
 #cpm-box { box-sizing: content-box; max-width: calc(100vw - 16px); }
 #cpm-box .cpm-box-dday { overflow: visible; }
 
@@ -586,3 +584,19 @@
 #cpm-settings .cpm-log-t { color: var(--cpm-ink); }
 #cpm-settings[data-cpm-mode=dark] .cpm-log-now,
 #cpm-settings[data-cpm-mode=dark] .cpm-log-list li:first-child .cpm-log-v { color: #30d158; }
+
+/* 날짜 칸에 보이는 잔액 */
+#cpm-bar .cpm-dday.cpm-dmoney { color: var(--cpm-ink); }
+.cpm-dm-l { font-size: .8em; font-weight: 600; opacity: .6; margin-right: 3px; }
+
+/* 배경 불투명도 */
+.cpm-bg { display: flex; align-items: center; gap: 10px; }
+#cpm-pop .cpm-bg { padding: 0 4px; }
+.cpm-bg input[type=range] { flex: 1 1 auto; min-width: 0; margin: 0; accent-color: var(--cpm-dark); }
+.cpm-bg output { flex: none; width: 38px; text-align: right; font-size: 12.5px; font-weight: 600; color: var(--cpm-ink); font-variant-numeric: tabular-nums; }
+#cpm-settings .cpm-bg output { min-width: 0; }
+#cpm-pop .cpm-bg-reset, #cpm-settings .cpm-bg-reset {
+    flex: none; margin: 0; padding: 5px 10px; border-radius: 999px; cursor: pointer; font: inherit; font-size: 11.5px; font-weight: 600;
+    color: var(--cpm-ink); background: var(--cpm-glass-strong); border: 1px solid var(--cpm-line);
+}
+.cpm-bg-reset:disabled { opacity: .4; cursor: default; }

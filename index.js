@@ -9,11 +9,12 @@
         document.head.appendChild(font);
     }
     const NAME = 'credit_meter';
-    const VERSION = '1.8.2';
+    const VERSION = '1.9.0';
     // 업데이트하면 한 번 보여줄 새 기능
-    const WHATS_NEW = '첫 로딩이 빨라졌어요';
+    const WHATS_NEW = '배경 불투명도 조절, 충전 잔액도 막대와 %로';
     // 설정 맨 아래 「업데이트 내역」 (최신이 위, 최근 3개만 보임)
     const CHANGELOG = [
+        ['1.9.0', '배경 불투명도 조절, 충전 잔액도 막대·%로, 이름 잘림·줄 간격·PC 클릭 고침'],
         ['1.8.2', '첫 로딩이 빨라졌어요'],
         ['1.8.1', '설정 정리'],
         ['1.7.2', '계정 추가를 접어 두기, 설정 맨 아래 업데이트 내역'],
@@ -27,6 +28,8 @@
         look: 'bar',
         boxPos: null,
         boxOpacity: 92,
+        barBg: null, // 배경 불투명도 0~100, null = 기본값
+        boxBg: null,
         expanded: false,
         palette: 'serenity',
         mode: 'auto',
@@ -273,7 +276,37 @@
         el.style.setProperty('--cpm-a', dark && p.da ? p.da : p.a);
         el.style.setProperty('--cpm-b', dark && p.db ? p.db : p.b);
     }
-    const applyTheme = () => ['cpm-bar', 'cpm-box', 'cpm-pop', 'cpm-settings'].forEach((id) => themeEl(document.getElementById(id)));
+    // 배경 불투명도: 입력창 위 막대와 오른쪽 위 박스가 따로 기억. 글씨는 그대로 두고 배경만 바꾼다
+    const BG_DEF = { bar: { light: 55, dark: 82 }, box: { light: 62, dark: 85 } };
+    const bgKey = () => (settings().look === 'box' ? 'boxBg' : 'barBg');
+    const bgDef = () => BG_DEF[settings().look === 'box' ? 'box' : 'bar'][isDark() ? 'dark' : 'light'];
+    const bgNow = () => settings()[bgKey()] ?? bgDef();
+    function applyBg() {
+        const s = settings();
+        for (const [id, v] of [['cpm-bar', s.barBg], ['cpm-box', s.boxBg]]) {
+            const el = document.getElementById(id);
+            if (!el) continue;
+            el.style.background = v == null ? '' : `rgba(${isDark() ? '30, 32, 38' : '255, 255, 255'}, ${v / 100})`;
+            if (id === 'cpm-box' && v != null) el.style.setProperty('--cpm-box-opacity', '1');
+        }
+    }
+    const bgHtml = () => `<div class="cpm-range cpm-bg"><input type="range" min="0" max="100" step="1" value="${bgNow()}" aria-label="배경 불투명도"><output>${bgNow()}%</output><button type="button" class="cpm-bg-reset"${settings()[bgKey()] == null ? ' disabled' : ''}>기본값</button></div>`;
+    let sliding = false; // 끄는 동안에는 작은 창을 다시 그리지 않는다
+    function paintBg() {
+        document.querySelectorAll('.cpm-bg').forEach((w) => {
+            const i = w.querySelector('input');
+            if (Number(i.value) !== bgNow()) i.value = bgNow();
+            w.querySelector('output').textContent = bgNow() + '%';
+            w.querySelector('button').disabled = settings()[bgKey()] == null;
+        });
+    }
+    function bindBg(host) {
+        const i = host.querySelector('.cpm-bg input');
+        i.addEventListener('input', () => { sliding = true; settings()[bgKey()] = Number(i.value); applyBg(); paintBg(); });
+        i.addEventListener('change', () => { sliding = false; save(); });
+        host.querySelector('.cpm-bg-reset').addEventListener('click', () => { settings()[bgKey()] = null; save(); render(); });
+    }
+    const applyTheme = () => { ['cpm-bar', 'cpm-box', 'cpm-pop', 'cpm-settings'].forEach((id) => themeEl(document.getElementById(id))); applyBg(); paintBg(); };
 
     // Percent colour: green when full, through yellow, to red when empty (soft tones). Brighter on dark.
     const pctColor = (p) => `hsl(${Math.round(125 * Math.pow(Math.max(0, Math.min(100, p)) / 100, 1.6))}, 68%, ${isDark() ? 64 : 42}%)`;
@@ -304,14 +337,16 @@
     // D-day: 직접 넣은 충전일 → 직접 넣은 결제일 → 서비스가 알려주는 충전일 → 결제일
     const ddayOf = (a, d) => nextBilling(a.refillDay) || nextBilling(a.subDay) || asDate(d?.reset) || asDate(d?.end) || asDate(d?.expire);
     const sameDay = (x, y) => x && y && x.toDateString() === y.toDateString();
-    // 경고등: 결제일 당일 = 빨강(깜빡), 1~3일 전 = 주황
+    // 경고등: 결제일 당일 = 빨강, 1~3일 전 = 주황
     function lampOf(id) {
         const a = accById(id);
         if (!a || settings().lampOn === false) return '';
         const t = dday(billOf(a, S(id).d));
-        if (t === 'D-DAY') return '<span class="cpm-lamp cpm-lamp-today" title="오늘 결제일"></span>';
+        // SVG 원: CSS 둥근 상자는 화면 배율에 따라 1픽셀씩 찌그러져 네모처럼 보인다
+        const dot = (cls, title) => `<svg class="cpm-lamp ${cls}" viewBox="0 0 10 10" role="img" aria-label="${title}"><title>${title}</title><circle cx="5" cy="5" r="5"/></svg>`;
+        if (t === 'D-DAY') return dot('cpm-lamp-today', '오늘 결제일');
         const m = /^D-([1-3])$/.exec(t);
-        return m ? `<span class="cpm-lamp cpm-lamp-soon" title="결제일 ${m[1]}일 전"></span>` : '';
+        return m ? dot('cpm-lamp-soon', `결제일 ${m[1]}일 전`) : '';
     }
     const md = (d) => `${d.getMonth() + 1}/${d.getDate()}`;
     const daysLeft = (d) => { const t = dday(d); return t === 'D-DAY' ? '오늘' : t.replace(/^D-(\d+)$/, '$1일'); };
@@ -346,7 +381,7 @@
             const low = d.avail === false || d.bal <= (Number(a.warn) || 0);
             const shown = d.unit !== undefined ? fmtAmt(d.bal, d.unit) : sym(d.cur) + Number(d.bal).toFixed(2);
             const pre = d.unit !== undefined ? (d.unit || '') : sym(d.cur);
-            return ok({ pct, nobar: true, n: pre ? shown.slice(pre.length) : shown, pre, unit: '', level: low ? 'low' : lv(pct), ...dd });
+            return ok({ pct, n: pct.toFixed(1), unit: '%', money: shown, level: low ? 'low' : lv(pct), ...dd });
         }
         if (d.kind === 'used') return ok({ bal: true, n: Number(d.used).toFixed(2), pre: sym(d.cur), unit: '씀', ...dd });
         return bad('못 읽었어요', '!');
@@ -377,7 +412,7 @@
         }
         if (d.kind === 'bal') {
             const peak = Number(a.peak);
-            return { left: d.unit !== undefined ? '직접 적은 남은 양' : peak > 0 ? `충전 ${money(peak, d.cur)}` : '충전 잔액', right: d.avail === false ? '잔액 부족' : right0 };
+            return { left: `${amt(d.bal, d)}${peak > 0 ? ` / ${amt(peak, d)}` : ''}`, right: d.avail === false ? '잔액 부족' : right0 };
         }
         if (d.kind === 'used') return { left: '한도 없는 키 · 지금까지 쓴 금액', right: billTxt };
         return null;
@@ -404,13 +439,21 @@
         return true;
     }
 
-    function rowHtml(id, tag, flip, padDday) {
+    function rowHtml(id, tag, flip, padDday, list = [id]) {
         const r = rowState(id);
-        const cls = ['cpm-row', r.err ? 'cpm-err' : '', r.bal || r.nobar ? 'cpm-bal' : '', r.level ? 'cpm-' + r.level : ''].filter(Boolean).join(' ');
-        const dd = r.dday ? `<span class="cpm-dday${/^D-(DAY|[1-3])$/.test(r.dday) ? ' cpm-dday-soon' : ''}">${ddHtml(r.dday, r.ddate)}</span>`
-            : padDday ? '<span class="cpm-dday cpm-dday-pad">D-00</span>' : '';
-        const name = tag ? `<span class="cpm-src${flip ? ' cpm-src-flip' : ''}">${escapeHtml(accName(accById(id) || { type: 'relay' }))}</span>` : '';
-        return `<div class="${cls}">${name}${lampOf(id)}<span class="cpm-track"><span class="cpm-fill" style="width:${r.pct != null ? r.pct : 0}%"></span></span><span class="cpm-text">${r.html}</span>${dd}</div>`;
+        const cls = ['cpm-row', r.err ? 'cpm-err' : '', r.bal ? 'cpm-bal' : '', r.level ? 'cpm-' + r.level : ''].filter(Boolean).join(' ');
+        // 잔액이 있는 계정은 날짜 칸에 「잔액 $6.40」 한 줄만 (충전액·결제일은 꾹 누르면 뜨는 창에)
+        const dd = r.money ? `<span class="cpm-dday cpm-dmoney"><span><small class="cpm-dm-l">잔액</small>${escapeHtml(r.money)}</span></span>`
+            : r.dday ? `<span class="cpm-dday${/^D-(DAY|[1-3])$/.test(r.dday) ? ' cpm-dday-soon' : ''}">${ddHtml(r.dday, r.ddate)}</span>`
+            : padDday ? '<span class="cpm-dday cpm-dday-pad"><small class="cpm-dd-date">0/0</small>D-00</span>' : '';
+        // 이름 칸: 켜 둔 계정 이름을 안 보이게 겹쳐 두어, 가장 긴 이름에 폭이 맞고 줄마다 같다. 경고등은 이름 오른쪽 위
+        const nm = (x, ghost) => `<span class="cpm-nm${ghost ? ' cpm-src-ghost" aria-hidden="true' : ''}"><span class="cpm-nm-t">${escapeHtml(accName(accById(x) || { type: 'relay' }))}</span>${lampOf(x)}</span>`;
+        const name = tag ? `<span class="cpm-src${flip ? ' cpm-src-flip' : ''}">${nm(id)}${list.filter((x) => x !== id).map((x) => nm(x, true)).join('')}</span>` : '';
+        const lamp = tag ? '' : lampOf(id);
+        // 숫자 칸: 켜 둔 계정 중 가장 긴 숫자에 맞춰 막대 끝도 줄마다 같게
+        const len = Math.max(...list.map((x) => { const o = rowState(x); return o.err ? 0 : `${o.pre || ''}${o.n}`.length; }));
+        const mlen = Math.max(...list.map((x) => (rowState(x).money || '').length));
+        return `<div class="${cls}" style="--cpm-nw:${(len * 0.62).toFixed(2)}em;--cpm-dw:${(mlen ? mlen * 0.64 + 1.75 : 0).toFixed(2)}em">${name}${lamp}<span class="cpm-track"><span class="cpm-fill" style="width:${r.pct != null ? r.pct : 0}%"></span></span><span class="cpm-text">${r.html}</span>${dd}</div>`;
     }
 
     // Tap = one thing, press and hold (or right-click) = another.
@@ -418,16 +461,23 @@
         let t = null, held = false, at = null;
         const stop = () => { clearTimeout(t); t = null; };
         el.addEventListener('pointerdown', (e) => {
-            held = false; at = { x: e.clientX, y: e.clientY };
             stop();
+            held = false; at = null;
+            if (e.button !== 0) return; // 오른쪽 클릭은 contextmenu에서
+            at = { x: e.clientX, y: e.clientY };
             t = setTimeout(() => { t = null; held = true; navigator.vibrate?.(12); hold(e); }, 480);
         });
         el.addEventListener('pointermove', (e) => { if (t && at && Math.hypot(e.clientX - at.x, e.clientY - at.y) > 10) stop(); });
-        el.addEventListener('pointerup', stop);
-        el.addEventListener('pointercancel', stop);
+        // click 대신 손을 뗄 때 처리: 누르는 사이 줄이 새로 그려지면 브라우저가 click을 안 보내서 씹힌다
+        el.addEventListener('pointerup', (e) => {
+            stop();
+            const ok = at && !held && e.button === 0 && Math.hypot(e.clientX - at.x, e.clientY - at.y) <= 10;
+            at = null;
+            if (ok) tap(e);
+        });
+        el.addEventListener('pointercancel', () => { stop(); at = null; });
         el.addEventListener('pointerleave', stop);
         el.addEventListener('contextmenu', (e) => { e.preventDefault(); if (!held) { stop(); held = true; hold(e); } });
-        el.addEventListener('click', (e) => { if (held) { held = false; return; } tap(e); });
     }
 
     function ensureBar() {
@@ -519,15 +569,15 @@
         bar.classList.toggle('cpm-loading', anyLoading());
         bar.classList.toggle('cpm-open', !!s.expanded && list.length > 1);
         if (!list.length) {
-            const msg = !accounts().length ? '확장 설정에서 계정을 추가해 주세요' : accounts().some((a) => a.on !== false && !hasKey(a)) ? '확장 설정에서 키를 넣어 주세요' : '보일 항목이 다 꺼져 있어요';
+            const msg = !accounts().length ? '확장 설정에서 계정을 추가해 주세요' : accounts().some((a) => a.on !== false && !hasKey(a)) ? '이 기기에는 키가 없어요 · 확장 설정에서 넣어 주세요' : '보일 항목이 다 꺼져 있어요';
             bar.innerHTML = `<div class="cpm-row cpm-err"><span class="cpm-text">${msg}</span></div>`;
             return;
         }
-        const pad = list.some((id) => rowState(id).dday);
-        if (s.expanded && list.length > 1) { bar.innerHTML = list.map((id) => rowHtml(id, true, false, pad)).join(''); return; }
+        const pad = list.some((id) => rowState(id).dday || rowState(id).money);
+        if (s.expanded && list.length > 1) { bar.innerHTML = list.map((id) => rowHtml(id, true, false, pad, list)).join(''); return; }
         const cur = currentSource(list);
         // Name tag only when there is more than one account.
-        bar.innerHTML = rowHtml(cur, list.length > 1, list.length > 1, pad);
+        bar.innerHTML = rowHtml(cur, list.length > 1, list.length > 1, pad, list);
     }
     function renderBox() {
         const s = settings();
@@ -541,9 +591,10 @@
         box.innerHTML = list.map((id) => {
             const r = rowState(id);
             const cls = ['cpm-box-row', r.err ? 'cpm-err' : '', r.level ? 'cpm-' + r.level : ''].filter(Boolean).join(' ');
-            return `<div class="${cls}"><span class="cpm-box-name">${lampOf(id)}${escapeHtml(accName(accById(id)))}</span><span class="cpm-box-num"${r.color ? ` style="color:${r.color}"` : ''}>${r.err ? escapeHtml(r.n) : r.numHtml}</span>`
-                + `<span class="cpm-box-unit">${escapeHtml(r.unit || '')}</span><span class="cpm-box-dday">${ddHtml(r.dday, r.ddate)}</span></div>`;
+            return `<div class="${cls}"><span class="cpm-box-name cpm-nm"><span class="cpm-nm-t">${escapeHtml(accName(accById(id)))}</span>${lampOf(id)}</span><span class="cpm-box-num"${r.color ? ` style="color:${r.color}"` : ''}>${r.err ? escapeHtml(r.n) : r.numHtml}</span>`
+                + `<span class="cpm-box-unit">${escapeHtml(r.unit || '')}</span><span class="cpm-box-dday">${r.money ? `<span><small class="cpm-dm-l">잔액</small>${escapeHtml(r.money)}</span>` : ddHtml(r.dday, r.ddate)}</span></div>`;
         }).join('');
+        box.style.setProperty('--cpm-bdw', `${Math.max(34, ...list.map((id) => rowState(id).money ? rowState(id).money.length * 5 + 21 : 0))}px`);
         placeBox();
     }
 
@@ -556,6 +607,7 @@
     let panelAnchor = null;
     function closePanel() {
         document.getElementById('cpm-pop')?.remove();
+        sliding = false;
         panelAnchor = null;
         document.removeEventListener('pointerdown', outsidePanel, true);
     }
@@ -576,7 +628,7 @@
     }
     function paintPanel() {
         const pop = document.getElementById('cpm-pop');
-        if (!pop) return;
+        if (!pop || sliding) return;
         themeEl(pop);
         const s = settings();
         const rows = accounts().map((a) => {
@@ -590,7 +642,7 @@
                 val = r.err ? escapeHtml(r.n) : `<span class="cpm-n"${r.color ? ` style="color:${r.color}"` : ''}>${r.numHtml}</span>${r.unit ? `<small>${escapeHtml(r.unit)}</small>` : ''}`;
                 cls = r.err ? 'cpm-err' : r.level ? 'cpm-' + r.level : '';
             }
-            const sub = key && on ? subHtml(a.id) : !key ? '<span>확장 설정에서 키를 넣어요</span>' : '';
+            const sub = key && on ? subHtml(a.id) : !key ? '<span>키는 기기마다 따로 넣어요 (확장 설정)</span>' : '';
             return `<div class="cpm-p-row ${cls}">
                 <div class="cpm-p-main"><span class="cpm-p-name">${escapeHtml(accName(a))}${on && key ? lampOf(a.id) : ''}</span><span class="cpm-p-val">${val}</span></div>
                 ${sub ? `<div class="cpm-p-sub cpm-sub2">${sub}</div>` : ''}
@@ -606,8 +658,11 @@
             <div class="cpm-p-seg">${LOOKS.map(([v, t]) => `<button type="button" data-look="${v}" aria-pressed="${s.look === v}">${t}</button>`).join('')}</div>
             ${isFloat() ? '' : `<div class="cpm-p-label">보기 <span class="cpm-p-tip">줄을 누를 때마다 다음으로 넘어가요</span></div>
             <div class="cpm-p-seg">${VIEWS.map(([v, t]) => `<button type="button" data-view="${v}" aria-pressed="${viewOf(s) === v}">${t}</button>`).join('')}</div>`}
+            <div class="cpm-p-label">배경 불투명도</div>
+            ${bgHtml()}
             <button type="button" class="cpm-p-off-btn" data-act="off">크레딧 미터 끄기</button>
             <div class="cpm-p-foot">다시 켤 때는 요술봉 메뉴의 「크레딧 미터 켜기」</div>`;
+        bindBg(pop);
         pop.onclick = (e) => {
             const sw = e.target.closest('.cpm-p-switch');
             if (sw && !sw.disabled) {
@@ -812,6 +867,9 @@
               <div class="cpm-title cpm-title-gap">밝기</div>
               <div id="cpm-mode" class="cpm-seg cpm-seg-3">${MODES.map(([v, t]) => `<div class="cpm-seg-btn" data-v="${v}">${t}</div>`).join('')}</div>
               <div class="cpm-hint">자동은 실리 테마 글자색을 보고 밝게·어둡게를 골라요</div>
+              <div class="cpm-title cpm-title-gap">배경 불투명도</div>
+              ${bgHtml()}
+              <div class="cpm-hint">글씨는 그대로, 배경만 바뀌어요 · 미터를 꾹 누르면(박스는 그냥 누르면) 뜨는 창에서도 보면서 맞출 수 있어요</div>
             </div>
 
             <div class="cpm-card">
@@ -856,6 +914,7 @@
         </div>`;
         host.appendChild(el);
         themeEl(el);
+        bindBg(el);
         const $ = (id) => el.querySelector('#' + id);
 
         // 위치 · 보기
