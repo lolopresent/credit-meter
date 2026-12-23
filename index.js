@@ -11,10 +11,10 @@
     const NAME = 'credit_meter';
     const VERSION = '2.0';
     // 업데이트하면 한 번 보여줄 새 기능
-    const WHATS_NEW = '설정에서 불투명도를 미리 보면서 맞춰요';
+    const WHATS_NEW = '투명하게 해도 글자는 또렷하게 보여요';
     // 설정 맨 아래 「업데이트 내역」 (최신이 위, 최근 3개만 보임)
     const CHANGELOG = [
-        ['2.0', '불투명도 미리보기, 이름을 「상태창·플로팅」으로, 실리가 늦게 켜져도 알림을 놓치지 않게, 테마에 따라 창이 채팅에 가려지던 것 고침'],
+        ['2.0', '불투명도 미리보기, 투명하게 해도 글자는 또렷하게, 상태창·플로팅 이름, 늦게 켜져도 알림 보이게, 창이 채팅에 가려지던 것 고침'],
         ['1.9.5', '글라스모피즘 새로 다듬음, 불투명도를 낮출수록 뒤 화면이 맑게 비침'],
         ['1.9.0', '불투명도 조절, 충전 잔액도 막대·%로, 이름 잘림·줄 간격·PC 클릭 고침'],
         ['1.8.2', '첫 로딩이 빨라졌어요'],
@@ -277,7 +277,7 @@
         el.style.setProperty('--cpm-a', dark && p.da ? p.da : p.a);
         el.style.setProperty('--cpm-b', dark && p.db ? p.db : p.b);
     }
-    // 불투명도: 유리 테두리·반사는 남기고 색·내용·흐림이 같이 옅어져 뒤 화면이 비친다. 입력창 위 막대와 오른쪽 위 박스가 따로 기억
+    // 불투명도: 글자·유리 테두리는 남기고 유리 색·흐림·막대만 옅어져 뒤 화면이 비친다. 입력창 위 막대와 오른쪽 위 박스가 따로 기억
     const bgKey = () => (settings().look === 'box' ? 'boxOp' : 'barOp');
     const bgDef = () => 100;
     const bgNow = () => settings()[bgKey()] ?? bgDef();
@@ -600,8 +600,7 @@
         const pad = list.some((id) => rowState(id).dday || rowState(id).money);
         if (s.expanded && list.length > 1) { bar.innerHTML = list.map((id) => rowHtml(id, true, false, pad, list)).join(''); return; }
         const cur = currentSource(list);
-        // Name tag only when there is more than one account.
-        bar.innerHTML = rowHtml(cur, list.length > 1, list.length > 1, pad, list);
+        bar.innerHTML = rowHtml(cur, true, list.length > 1, pad, list);
     }
     function renderBox() {
         const s = settings();
@@ -916,7 +915,7 @@
                 <div class="cpm-demo"></div>
               </div>
               ${bgHtml()}
-              <div class="cpm-hint">낮출수록 맑은 유리처럼 투명해져요</div>
+              <div class="cpm-hint">낮출수록 투명해지고 글자는 그대로 보여요</div>
             </div>
 
             <div class="cpm-card">

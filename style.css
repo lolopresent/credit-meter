@@ -601,7 +601,7 @@
 .cpm-bg-reset:disabled { opacity: .4; cursor: default; }
 
 /* ---------- 유리 (막대 · 박스) ----------
-   --cpm-k: 불투명도 .1~1. 유리 색·내용·흐림이 옅어져 뒤 화면이 비치고, 테두리·윗면 반사는 남는다.
+   --cpm-k: 불투명도 .1~1. 유리 색·흐림만 옅어져 뒤 화면이 비치고, 글자·테두리·윗면 반사는 남는다 (막대는 같이 옅어짐).
    !important: 테마나 실리의 「흐림 끄기」가 유리를 단색 판으로 만들지 않게 */
 :is(#cpm-bar#cpm-bar, .cpm-demo-bar), :is(#cpm-box#cpm-box, .cpm-demo-box) {
     --g-tint: 255, 255, 255;
@@ -619,8 +619,8 @@
         0 8px 26px var(--g-drop),
         inset 0 1px 0 rgba(255, 255, 255, var(--g-top)),
         inset 0 0 12px rgba(255, 255, 255, calc(var(--g-lo) * .6)) !important;
-    -webkit-backdrop-filter: blur(calc(7px * var(--cpm-k, 1) * var(--cpm-k, 1))) saturate(1.5) !important;
-    backdrop-filter: blur(calc(7px * var(--cpm-k, 1) * var(--cpm-k, 1))) saturate(1.5) !important;
+    -webkit-backdrop-filter: blur(calc(7px * var(--cpm-k, 1))) saturate(1.5) !important;
+    backdrop-filter: blur(calc(7px * var(--cpm-k, 1))) saturate(1.5) !important;
 }
 :is(#cpm-bar#cpm-bar, .cpm-demo-bar)[data-cpm-mode=dark], :is(#cpm-box#cpm-box, .cpm-demo-box)[data-cpm-mode=dark] {
     --g-tint: 40, 43, 56;
@@ -631,7 +631,12 @@
     --g-top: .30;
     --g-drop: rgba(0, 0, 0, .38);
 }
-:is(#cpm-bar, .cpm-demo-bar) .cpm-row, :is(#cpm-box, .cpm-demo-box) .cpm-box-row { opacity: calc(.12 + .88 * var(--cpm-k, 1)); }
+/* 글자는 옅어지지 않는다. 배경이 투명해질수록 뒤 글과 섞이지 않게 글자 둘레를 살짝 받쳐 준다 */
+:is(#cpm-bar, .cpm-demo-bar) .cpm-row, :is(#cpm-box, .cpm-demo-box) .cpm-box-row {
+    --cpm-halo: rgba(255, 255, 255, calc(1 - var(--cpm-k, 1)));
+    text-shadow: 0 0 3px var(--cpm-halo), 0 0 6px var(--cpm-halo);
+}
+:is(#cpm-bar, .cpm-demo-bar)[data-cpm-mode=dark] .cpm-row, :is(#cpm-box, .cpm-demo-box)[data-cpm-mode=dark] .cpm-box-row { --cpm-halo: rgba(12, 14, 22, calc(1 - var(--cpm-k, 1))); }
 
 /* ---------- 불투명도 미리보기: 예시 채팅 위에 미터를 얹어 보여준다 ---------- */
 #cpm-settings .cpm-stage {
@@ -651,3 +656,5 @@
 #cpm-settings .cpm-stage .cpm-demo-bar { left: 8px; right: 8px; bottom: 8px; margin: 0; }
 #cpm-settings .cpm-stage .cpm-demo-box { top: 34px; right: 12px; }
 #cpm-settings .cpm-stage:has(.cpm-open) { height: 176px; }
+/* 막대는 배경을 따라 같이 옅어진다 (글자만 또렷하게) */
+:is(#cpm-bar, .cpm-demo-bar) .cpm-track { opacity: calc(.25 + .75 * var(--cpm-k, 1)); }
