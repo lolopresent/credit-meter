@@ -9,11 +9,12 @@
         document.head.appendChild(font);
     }
     const NAME = 'credit_meter';
-    const VERSION = '2.1.2';
+    const VERSION = '2.1.3';
     // 업데이트하면 한 번 보여줄 새 기능
-    const WHATS_NEW = '다른 줄과 겹치지 않고 항상 그 위에 떠요';
+    const WHATS_NEW = '남은 날을 어디서나 D-9처럼 보여줘요';
     // 설정 맨 아래 「업데이트 내역」 (최신이 위, 최근 3개만 보임)
     const CHANGELOG = [
+        ['2.1.3', '설정과 작은 창의 남은 날도 상태창처럼 D-9로 보여요'],
         ['2.1.2', '잔액이 뜨는 계정(DeepSeek 등)도 다른 계정과 상태창 크기가 똑같아요'],
         ['2.1.1', '줄 위치를 테마가 막아 두거나 움직임 효과를 넣어도 겹치지 않게 다시 고침'],
         ['2.1', '입력창 위에 QR 버튼이나 다른 줄이 있으면 겹치지 않고 항상 그 위에 떠요'],
@@ -373,7 +374,7 @@
         return m ? dot('cpm-lamp-soon', `결제일 ${m[1]}일 전`) : '';
     }
     const md = (d) => `${d.getMonth() + 1}/${d.getDate()}`;
-    const daysLeft = (d) => { const t = dday(d); return t === 'D-DAY' ? '오늘' : t.replace(/^D-(\d+)$/, '$1일'); };
+    const daysLeft = (d) => { const t = dday(d); return t === 'D-DAY' ? '오늘' : t; };
     const ddHtml = (d, date) => (date ? `<small class="cpm-dd-date">${md(date)}</small>` : '') + escapeHtml(d || '');
     const LIMIT_RESET = { daily: '매일', weekly: '매주', monthly: '매달' };
 
@@ -416,7 +417,7 @@
         const a = accById(id);
         const d = S(id).d;
         if (!a || !d) return null;
-        // 오른쪽 날짜: 둘 다 있고 다르면 「충전 1/1 · 11일 · 결제 1/16」, 하나뿐이거나 같은 날이면 그 하나만
+        // 오른쪽 날짜: 둘 다 있고 다르면 「충전 1/1 · D-11 · 결제 1/16」, 하나뿐이거나 같은 날이면 그 하나만
         const refill = refillOf(a, d), bill = billOf(a, d);
         const billTxt = refill && bill && !sameDay(refill, bill) ? `충전 ${md(refill)} · ${daysLeft(refill)} · 결제 ${md(bill)}${dday(bill) === 'D-DAY' ? ' 오늘' : ''}`
             : bill ? `결제 ${md(bill)} · ${daysLeft(bill)}`
