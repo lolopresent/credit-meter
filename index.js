@@ -9,11 +9,12 @@
         document.head.appendChild(font);
     }
     const NAME = 'credit_meter';
-    const VERSION = '1.9.0';
+    const VERSION = '1.9.1';
     // 업데이트하면 한 번 보여줄 새 기능
-    const WHATS_NEW = '배경 불투명도 조절, 충전 잔액도 막대와 %로';
+    const WHATS_NEW = '배경 불투명도가 테마에 막히지 않아요';
     // 설정 맨 아래 「업데이트 내역」 (최신이 위, 최근 3개만 보임)
     const CHANGELOG = [
+        ['1.9.1', '배경 불투명도가 테마에 막히던 것 고침, 0%면 완전히 투명'],
         ['1.9.0', '배경 불투명도 조절, 충전 잔액도 막대·%로, 이름 잘림·줄 간격·PC 클릭 고침'],
         ['1.8.2', '첫 로딩이 빨라졌어요'],
         ['1.8.1', '설정 정리'],
@@ -286,7 +287,17 @@
         for (const [id, v] of [['cpm-bar', s.barBg], ['cpm-box', s.boxBg]]) {
             const el = document.getElementById(id);
             if (!el) continue;
-            el.style.background = v == null ? '' : `rgba(${isDark() ? '30, 32, 38' : '255, 255, 255'}, ${v / 100})`;
+            // 테마 CSS가 !important로 배경을 정해 두어도 직접 고른 값이 이기게. 기본값보다 옅으면 흐림·테두리·그림자도 같이 옅어진다
+            const set = (k, val) => (v == null ? el.style.removeProperty(k) : el.style.setProperty(k, val, 'important'));
+            const dark = isDark();
+            const def = BG_DEF[id === 'cpm-box' ? 'box' : 'bar'][dark ? 'dark' : 'light'];
+            const k = v == null ? 1 : Math.min(1, v / def);
+            const blur = k > 0 ? `blur(${(14 * k).toFixed(1)}px)` : 'none';
+            set('background', `rgba(${dark ? '30, 32, 38' : '255, 255, 255'}, ${v / 100})`);
+            set('backdrop-filter', blur);
+            set('-webkit-backdrop-filter', blur);
+            set('border-color', `rgba(255, 255, 255, ${((dark ? .08 : .85) * k).toFixed(3)})`);
+            if (k > 0) el.style.removeProperty('box-shadow'); else set('box-shadow', 'none');
             if (id === 'cpm-box' && v != null) el.style.setProperty('--cpm-box-opacity', '1');
         }
     }
