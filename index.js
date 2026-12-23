@@ -9,11 +9,12 @@
         document.head.appendChild(font);
     }
     const NAME = 'credit_meter';
-    const VERSION = '2.0';
+    const VERSION = '2.1';
     // 업데이트하면 한 번 보여줄 새 기능
-    const WHATS_NEW = '투명하게 해도 글자는 또렷하게 보여요';
+    const WHATS_NEW = '다른 줄과 겹치지 않고 항상 그 위에 떠요';
     // 설정 맨 아래 「업데이트 내역」 (최신이 위, 최근 3개만 보임)
     const CHANGELOG = [
+        ['2.1', '입력창 위에 QR 버튼이나 다른 줄이 있으면 겹치지 않고 항상 그 위에 떠요'],
         ['2.0', '불투명도 미리보기, 투명하게 해도 글자는 또렷하게, 상태창·플로팅 이름, 늦게 켜져도 알림 보이게, 창이 채팅에 가려지던 것 고침'],
         ['1.9.5', '글라스모피즘 새로 다듬음, 불투명도를 낮출수록 뒤 화면이 맑게 비침'],
         ['1.9.0', '불투명도 조절, 충전 잔액도 막대·%로, 이름 잘림·줄 간격·PC 클릭 고침'],
@@ -508,10 +509,79 @@
         if (!sendForm?.parentElement) return null;
         bar = document.createElement('div');
         bar.id = 'cpm-bar';
-        sendForm.parentElement.insertBefore(bar, sendForm);
+        barLift = 0;
+        sendForm.parentElement.prepend(bar);
         // Tap: next account (… → 전부). Press and hold: the on/off panel. With only one account a tap opens the panel.
         tapHold(bar, () => { if (!flipSource()) openPanel(bar); }, () => openPanel(bar));
         return bar;
+    }
+
+    // ---------- 상태창 자리: 입력창 위에 다른 줄(QR 버튼, 다른 확장 막대)이 있으면 항상 그 위로 ----------
+    // Themes often lift the quick-reply row out of the input box, so document order alone is not enough:
+    // measure what is really drawn between the bar and the input box, and move up by the overlap.
+    const BAR_GAP = 4;
+    let barLift = 0, barMoves = 0, placeQueued = 0;
+    function rowsAboveInput(bar, form) {
+        const f = form.getBoundingClientRect();
+        const sheld = form.parentElement;
+        const own = [...sheld.querySelectorAll(':scope > *, :scope > * > *, #qr--bar *')];
+        const floating = [...document.body.children].filter((el) => getComputedStyle(el).position === 'fixed');
+        const skip = '#cpm-bar, #cpm-box, #cpm-pop, #cpm-alarm, #send_form, #sheld, #toast-container, #dialogue_del_mes, #options, #extensionsMenu, .autoComplete-wrap, .popup, dialog, script, style, iframe';
+        return [...new Set([...own, ...floating])].filter((el) => !bar.contains(el) && !el.matches(skip) && !el.closest('#dialogue_del_mes')).map((el) => {
+            const r = el.getBoundingClientRect();
+            // Rows only: a menu or window that opens for a moment is taller, an icon is smaller.
+            const wide = el.closest('#qr--bar') ? r.width > 8 : r.width >= f.width * 0.35;
+            if (!wide || r.height < 8 || r.height > 130 || r.top >= f.top - 1 || r.bottom < f.top - 260) return null;
+            const st = getComputedStyle(el);
+            if (st.visibility === 'hidden' || Number(st.opacity) < 0.05) return null;
+            return r;
+        }).filter(Boolean);
+    }
+    function placeBar() {
+        const bar = document.getElementById('cpm-bar');
+        const form = document.getElementById('send_form');
+        if (!bar || !form?.parentElement || !bar.offsetHeight) return;
+        // Stay first in the stack. Capped, so two extensions that both insist cannot loop forever.
+        if (bar !== form.parentElement.firstElementChild && barMoves < 20) { barMoves++; form.parentElement.prepend(bar); }
+        const setLift = (n) => { barLift = n; bar.style.marginBottom = n ? `${BAR_GAP + n}px` : ''; };
+        const missing = () => {
+            // offset-based, so the small press animation does not count
+            const b = bar.getBoundingClientRect();
+            let edge = b.bottom + barLift; // where the bar ends without any lift
+            let lift = 0;
+            // Climb over the rows one after another, in case several are stacked.
+            for (const r of rowsAboveInput(bar, form).sort((x, y) => y.top - x.top)) {
+                const bottom = edge - lift, top = bottom - bar.offsetHeight;
+                if (r.top < bottom + BAR_GAP - 0.5 && r.bottom > top) lift = Math.ceil(edge - r.top + BAR_GAP);
+            }
+            return Math.min(260, Math.max(0, lift));
+        };
+        const before = barLift;
+        const want = missing();
+        if (Math.abs(want - before) < 1) return;
+        setLift(want);
+        // A row that hangs on the whole stack moves together with the bar and can never be passed: go back.
+        if (want > before && missing() > want + 1) setLift(before);
+    }
+    function queuePlaceBar() {
+        if (placeQueued) return;
+        placeQueued = requestAnimationFrame(() => { placeQueued = 0; placeBar(); });
+    }
+    function watchBar() {
+        const form = document.getElementById('send_form');
+        const sheld = form?.parentElement;
+        if (!sheld) return;
+        const size = new ResizeObserver(queuePlaceBar);
+        const follow = () => { [sheld, form, document.getElementById('qr--bar')].filter(Boolean).forEach((el) => size.observe(el)); queuePlaceBar(); };
+        // Rows appear, vanish or get restyled (QR sets, other extensions).
+        new MutationObserver(follow).observe(sheld, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'hidden'] });
+        new MutationObserver(queuePlaceBar).observe(document.body, { childList: true });
+        // Theme changes: custom CSS is swapped inside <head>.
+        new MutationObserver(() => { queuePlaceBar(); setTimeout(queuePlaceBar, 400); }).observe(document.head, { childList: true, subtree: true, characterData: true });
+        sheld.addEventListener('transitionend', (e) => { if (!e.target.closest('#cpm-bar')) queuePlaceBar(); });
+        window.addEventListener('resize', queuePlaceBar);
+        follow();
+        setTimeout(queuePlaceBar, 1500); // late fonts and theme CSS
     }
 
     function ensureBox() {
@@ -579,14 +649,14 @@
     }
 
     function render() {
-        renderBar(); renderBox(); paintStatus(); addWandItem(); applyTheme();
+        renderBar(); placeBar(); renderBox(); paintStatus(); addWandItem(); applyTheme();
         if (!settings().enabled) closePanel(); else if (document.getElementById('cpm-pop')) paintPanel();
     }
     const anyLoading = () => Object.values(live).some((x) => x.loading);
     function renderBar() {
         const s = settings();
         let bar = document.getElementById('cpm-bar');
-        if (!s.enabled || isFloat()) { bar?.remove(); return; }
+        if (!s.enabled || isFloat()) { bar?.remove(); barLift = 0; return; }
         bar = ensureBar();
         if (!bar) return;
         const list = shownSources();
@@ -1205,6 +1275,7 @@
         }
         watchReady();
         document.addEventListener('visibilitychange', () => { if (!document.hidden) { refreshAll(); checkBillDay(); } });
+        watchBar();
         window.addEventListener('resize', placeBox);
         window.addEventListener('resize', placePanel);
         // 실리 테마를 바꾸면(자동일 때) 색도 따라가게
