@@ -9,11 +9,12 @@
         document.head.appendChild(font);
     }
     const NAME = 'credit_meter';
-    const VERSION = '2.1.1';
+    const VERSION = '2.1.2';
     // 업데이트하면 한 번 보여줄 새 기능
     const WHATS_NEW = '다른 줄과 겹치지 않고 항상 그 위에 떠요';
     // 설정 맨 아래 「업데이트 내역」 (최신이 위, 최근 3개만 보임)
     const CHANGELOG = [
+        ['2.1.2', '잔액이 뜨는 계정(DeepSeek 등)도 다른 계정과 상태창 크기가 똑같아요'],
         ['2.1.1', '줄 위치를 테마가 막아 두거나 움직임 효과를 넣어도 겹치지 않게 다시 고침'],
         ['2.1', '입력창 위에 QR 버튼이나 다른 줄이 있으면 겹치지 않고 항상 그 위에 떠요'],
         ['2.0', '불투명도 미리보기, 투명하게 해도 글자는 또렷하게, 상태창·플로팅 이름, 늦게 켜져도 알림 보이게, 창이 채팅에 가려지던 것 고침'],
@@ -465,8 +466,8 @@
     function rowHtml(id, tag, flip, padDday, list = [id]) {
         const r = rowState(id);
         const cls = ['cpm-row', r.err ? 'cpm-err' : '', r.bal ? 'cpm-bal' : '', r.level ? 'cpm-' + r.level : ''].filter(Boolean).join(' ');
-        // 잔액이 있는 계정은 날짜 칸에 「잔액 $6.40」 한 줄만 (충전액·결제일은 꾹 누르면 뜨는 창에)
-        const dd = r.money ? `<span class="cpm-dday cpm-dmoney"><span><small class="cpm-dm-l">잔액</small>${escapeHtml(r.money)}</span></span>`
+        // 잔액이 있는 계정은 날짜 칸에 위 「잔액」, 아래 금액: 날짜 칸과 같은 두 줄이라 줄 높이가 모두 같다 (충전액·결제일은 꾹 누르면 뜨는 창에)
+        const dd = r.money ? `<span class="cpm-dday cpm-dmoney"><small class="cpm-dd-date">잔액</small>${escapeHtml(r.money)}</span>`
             : r.dday ? `<span class="cpm-dday${/^D-(DAY|[1-3])$/.test(r.dday) ? ' cpm-dday-soon' : ''}">${ddHtml(r.dday, r.ddate)}</span>`
             : padDday ? '<span class="cpm-dday cpm-dday-pad"><small class="cpm-dd-date">0/0</small>D-00</span>' : '';
         // 이름 칸: 켜 둔 계정 이름을 안 보이게 겹쳐 두어, 가장 긴 이름에 폭이 맞고 줄마다 같다. 경고등은 이름 오른쪽 위
@@ -476,7 +477,7 @@
         // 숫자 칸: 켜 둔 계정 중 가장 긴 숫자에 맞춰 막대 끝도 줄마다 같게
         const len = Math.max(...list.map((x) => { const o = rowState(x); return o.err ? 0 : `${o.pre || ''}${o.n}`.length; }));
         const mlen = Math.max(...list.map((x) => (rowState(x).money || '').length));
-        return `<div class="${cls}" style="--cpm-nw:${(len * 0.62).toFixed(2)}em;--cpm-dw:${(mlen ? mlen * 0.64 + 1.75 : 0).toFixed(2)}em">${name}${lamp}<span class="cpm-track"><span class="cpm-fill" style="width:${r.pct != null ? r.pct : 0}%"></span></span><span class="cpm-text">${r.html}</span>${dd}</div>`;
+        return `<div class="${cls}" style="--cpm-nw:${(len * 0.62).toFixed(2)}em;--cpm-dw:${(mlen * 0.64).toFixed(2)}em">${name}${lamp}<span class="cpm-track"><span class="cpm-fill" style="width:${r.pct != null ? r.pct : 0}%"></span></span><span class="cpm-text">${r.html}</span>${dd}</div>`;
     }
 
     // Tap = one thing, press and hold (or right-click) = another.
@@ -727,9 +728,9 @@
             const r = rowState(id);
             const cls = ['cpm-box-row', r.err ? 'cpm-err' : '', r.level ? 'cpm-' + r.level : ''].filter(Boolean).join(' ');
             return `<div class="${cls}"><span class="cpm-box-name cpm-nm"><span class="cpm-nm-t">${escapeHtml(accName(accById(id)))}</span>${lampOf(id)}</span><span class="cpm-box-num"${r.color ? ` style="color:${r.color}"` : ''}>${r.err ? escapeHtml(r.n) : r.numHtml}</span>`
-                + `<span class="cpm-box-unit">${escapeHtml(r.unit || '')}</span><span class="cpm-box-dday">${r.money ? `<span><small class="cpm-dm-l">잔액</small>${escapeHtml(r.money)}</span>` : ddHtml(r.dday, r.ddate)}</span></div>`;
+                + `<span class="cpm-box-unit">${escapeHtml(r.unit || '')}</span><span class="cpm-box-dday">${r.money ? `<small class="cpm-dd-date">잔액</small>${escapeHtml(r.money)}` : ddHtml(r.dday, r.ddate)}</span></div>`;
         }).join('');
-        box.style.setProperty('--cpm-bdw', `${Math.max(34, ...list.map((id) => rowState(id).money ? rowState(id).money.length * 5 + 21 : 0))}px`);
+        box.style.setProperty('--cpm-bdw', `${Math.max(34, ...list.map((id) => rowState(id).money ? rowState(id).money.length * 5 + 4 : 0))}px`);
         placeBox();
     }
 
