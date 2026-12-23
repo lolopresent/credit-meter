@@ -589,7 +589,7 @@
 #cpm-bar .cpm-dday.cpm-dmoney { color: var(--cpm-ink); }
 .cpm-dm-l { font-size: .8em; font-weight: 600; opacity: .6; margin-right: 3px; }
 
-/* 배경 불투명도 */
+/* 불투명도 */
 .cpm-bg { display: flex; align-items: center; gap: 10px; }
 #cpm-pop .cpm-bg { padding: 0 4px; }
 .cpm-bg input[type=range] { flex: 1 1 auto; min-width: 0; margin: 0; accent-color: var(--cpm-dark); }

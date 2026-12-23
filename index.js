@@ -9,14 +9,13 @@
         document.head.appendChild(font);
     }
     const NAME = 'credit_meter';
-    const VERSION = '1.9.2';
+    const VERSION = '1.9.3';
     // 업데이트하면 한 번 보여줄 새 기능
-    const WHATS_NEW = '다크 모드에서도 배경 불투명도가 확실히 보여요';
+    const WHATS_NEW = '불투명도를 낮추면 미터 전체가 투명해져요';
     // 설정 맨 아래 「업데이트 내역」 (최신이 위, 최근 3개만 보임)
     const CHANGELOG = [
-        ['1.9.2', '다크 모드에서 배경 불투명도가 티 안 나던 것 고침'],
-        ['1.9.1', '배경 불투명도가 테마에 막히던 것 고침, 0%면 완전히 투명'],
-        ['1.9.0', '배경 불투명도 조절, 충전 잔액도 막대·%로, 이름 잘림·줄 간격·PC 클릭 고침'],
+        ['1.9.3', '불투명도를 낮추면 글씨·막대까지 전체가 투명해지게'],
+        ['1.9.0', '불투명도 조절, 충전 잔액도 막대·%로, 이름 잘림·줄 간격·PC 클릭 고침'],
         ['1.8.2', '첫 로딩이 빨라졌어요'],
         ['1.8.1', '설정 정리'],
         ['1.7.2', '계정 추가를 접어 두기, 설정 맨 아래 업데이트 내역'],
@@ -30,8 +29,8 @@
         look: 'bar',
         boxPos: null,
         boxOpacity: 92,
-        barBg: null, // 배경 불투명도 0~100, null = 기본값
-        boxBg: null,
+        barOp: null, // 미터 전체 불투명도 10~100, null = 기본값
+        boxOp: null,
         expanded: false,
         palette: 'serenity',
         mode: 'auto',
@@ -71,7 +70,7 @@
         if (s.look !== 'box') s.look = 'bar'; // bar = the line above the input, box = the little box at the top right
         if (!PALETTES.some((p) => p.id === s.palette)) s.palette = 'serenity';
         if (!MODES.some(([v]) => v === s.mode)) s.mode = 'auto';
-        delete s.cacheGuard; // 없앤 설정
+        delete s.cacheGuard; delete s.barBg; delete s.boxBg; // 없앤 설정
         if (!Array.isArray(s.accounts)) migrateAccounts(s);
         return s;
     }
@@ -278,32 +277,20 @@
         el.style.setProperty('--cpm-a', dark && p.da ? p.da : p.a);
         el.style.setProperty('--cpm-b', dark && p.db ? p.db : p.b);
     }
-    // 배경 불투명도: 입력창 위 막대와 오른쪽 위 박스가 따로 기억. 글씨는 그대로 두고 배경만 바꾼다
-    const BG_DEF = { bar: { light: 55, dark: 82 }, box: { light: 62, dark: 85 } };
-    const bgKey = () => (settings().look === 'box' ? 'boxBg' : 'barBg');
-    const bgDef = () => BG_DEF[settings().look === 'box' ? 'box' : 'bar'][isDark() ? 'dark' : 'light'];
+    // 불투명도: 글씨·막대·배경까지 미터 전체. 입력창 위 막대와 오른쪽 위 박스가 따로 기억
+    const bgKey = () => (settings().look === 'box' ? 'boxOp' : 'barOp');
+    const bgDef = () => (settings().look === 'box' ? 92 : 100);
     const bgNow = () => settings()[bgKey()] ?? bgDef();
     function applyBg() {
         const s = settings();
-        for (const [id, v] of [['cpm-bar', s.barBg], ['cpm-box', s.boxBg]]) {
+        for (const [id, v] of [['cpm-bar', s.barOp], ['cpm-box', s.boxOp]]) {
             const el = document.getElementById(id);
             if (!el) continue;
-            // 테마 CSS가 !important로 배경을 정해 두어도 직접 고른 값이 이기게. 기본값보다 옅으면 흐림·테두리·그림자도 같이 옅어진다
-            const set = (k, val) => (v == null ? el.style.removeProperty(k) : el.style.setProperty(k, val, 'important'));
-            const dark = isDark();
-            const def = BG_DEF[id === 'cpm-box' ? 'box' : 'bar'][dark ? 'dark' : 'light'];
-            const k = v == null ? 1 : Math.min(1, v / def);
-            const blur = k > 0 ? `blur(${(14 * k).toFixed(1)}px)` : 'none';
-            // 어두울 때 기본색(30, 32, 38)은 화면 배경과 거의 같아 불투명도를 바꿔도 티가 안 난다 → 직접 고르면 더 밝은 회색으로
-            set('background', `rgba(${dark ? '64, 67, 79' : '255, 255, 255'}, ${v / 100})`);
-            set('backdrop-filter', blur);
-            set('-webkit-backdrop-filter', blur);
-            set('border-color', `rgba(255, 255, 255, ${((dark ? .08 + v / 1000 : .85) * k).toFixed(3)})`);
-            if (k > 0) el.style.removeProperty('box-shadow'); else set('box-shadow', 'none');
-            if (id === 'cpm-box' && v != null) el.style.setProperty('--cpm-box-opacity', '1');
+            // 테마 CSS가 !important로 정해 두어도 직접 고른 값이 이기게
+            if (v == null) el.style.removeProperty('opacity'); else el.style.setProperty('opacity', String(v / 100), 'important');
         }
     }
-    const bgHtml = () => `<div class="cpm-range cpm-bg"><input type="range" min="0" max="100" step="1" value="${bgNow()}" aria-label="배경 불투명도"><output>${bgNow()}%</output><button type="button" class="cpm-bg-reset"${settings()[bgKey()] == null ? ' disabled' : ''}>기본값</button></div>`;
+    const bgHtml = () => `<div class="cpm-range cpm-bg"><input type="range" min="10" max="100" step="1" value="${bgNow()}" aria-label="불투명도"><output>${bgNow()}%</output><button type="button" class="cpm-bg-reset"${settings()[bgKey()] == null ? ' disabled' : ''}>기본값</button></div>`;
     let sliding = false; // 끄는 동안에는 작은 창을 다시 그리지 않는다
     function paintBg() {
         document.querySelectorAll('.cpm-bg').forEach((w) => {
@@ -671,7 +658,7 @@
             <div class="cpm-p-seg">${LOOKS.map(([v, t]) => `<button type="button" data-look="${v}" aria-pressed="${s.look === v}">${t}</button>`).join('')}</div>
             ${isFloat() ? '' : `<div class="cpm-p-label">보기 <span class="cpm-p-tip">줄을 누를 때마다 다음으로 넘어가요</span></div>
             <div class="cpm-p-seg">${VIEWS.map(([v, t]) => `<button type="button" data-view="${v}" aria-pressed="${viewOf(s) === v}">${t}</button>`).join('')}</div>`}
-            <div class="cpm-p-label">배경 불투명도</div>
+            <div class="cpm-p-label">불투명도</div>
             ${bgHtml()}
             <button type="button" class="cpm-p-off-btn" data-act="off">크레딧 미터 끄기</button>
             <div class="cpm-p-foot">다시 켤 때는 요술봉 메뉴의 「크레딧 미터 켜기」</div>`;
@@ -880,9 +867,9 @@
               <div class="cpm-title cpm-title-gap">밝기</div>
               <div id="cpm-mode" class="cpm-seg cpm-seg-3">${MODES.map(([v, t]) => `<div class="cpm-seg-btn" data-v="${v}">${t}</div>`).join('')}</div>
               <div class="cpm-hint">자동은 실리 테마 글자색을 보고 밝게·어둡게를 골라요</div>
-              <div class="cpm-title cpm-title-gap">배경 불투명도</div>
+              <div class="cpm-title cpm-title-gap">불투명도</div>
               ${bgHtml()}
-              <div class="cpm-hint">글씨는 그대로, 배경만 바뀌어요 · 미터를 꾹 누르면(박스는 그냥 누르면) 뜨는 창에서도 보면서 맞출 수 있어요</div>
+              <div class="cpm-hint">낮출수록 미터 전체가 투명해져요 · 미터를 꾹 누르면(박스는 그냥 누르면) 뜨는 창에서도 보면서 맞출 수 있어요</div>
             </div>
 
             <div class="cpm-card">
