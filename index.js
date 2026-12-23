@@ -9,11 +9,12 @@
         document.head.appendChild(font);
     }
     const NAME = 'credit_meter';
-    const VERSION = '1.9.5';
+    const VERSION = '2.0.0';
     // 업데이트하면 한 번 보여줄 새 기능
-    const WHATS_NEW = '투명하게 할수록 뒤 화면이 맑게 비쳐요';
+    const WHATS_NEW = '설정에서 불투명도를 미리 보면서 맞춰요';
     // 설정 맨 아래 「업데이트 내역」 (최신이 위, 최근 3개만 보임)
     const CHANGELOG = [
+        ['2.0.0', '불투명도 미리보기, 이름을 「상태창·플로팅」으로, 실리가 늦게 켜져도 알림을 놓치지 않게, 테마에 따라 창이 채팅에 가려지던 것 고침'],
         ['1.9.5', '글라스모피즘 새로 다듬음, 불투명도를 낮출수록 뒤 화면이 맑게 비침'],
         ['1.9.0', '불투명도 조절, 충전 잔액도 막대·%로, 이름 잘림·줄 간격·PC 클릭 고침'],
         ['1.8.2', '첫 로딩이 빨라졌어요'],
@@ -300,11 +301,33 @@
     }
     function bindBg(host) {
         const i = host.querySelector('.cpm-bg input');
-        i.addEventListener('input', () => { sliding = true; settings()[bgKey()] = Number(i.value); applyBg(); paintBg(); });
+        i.addEventListener('input', () => { sliding = true; settings()[bgKey()] = Number(i.value); applyBg(); paintBg(); paintPreview(); });
         i.addEventListener('change', () => { sliding = false; save(); });
         host.querySelector('.cpm-bg-reset').addEventListener('click', () => { settings()[bgKey()] = null; save(); render(); });
     }
-    const applyTheme = () => { ['cpm-bar', 'cpm-box', 'cpm-pop', 'cpm-settings'].forEach((id) => themeEl(document.getElementById(id))); applyBg(); paintBg(); };
+    // 설정의 불투명도 미리보기: 진짜 미터를 그대로 베껴 예시 채팅 위에 얹는다 (미터가 꺼져 있거나 비어 있으면 예시 숫자)
+    function paintPreview() {
+        const stage = document.querySelector('#cpm-settings .cpm-stage');
+        if (!stage) return;
+        const box = settings().look === 'box';
+        const real = document.getElementById(box ? 'cpm-box' : 'cpm-bar');
+        const m = stage.querySelector('.cpm-demo');
+        const usable = real && real.querySelector('.cpm-n, .cpm-box-num');
+        m.className = `cpm-demo ${box ? 'cpm-demo-box' : 'cpm-demo-bar'}${usable && real.classList.contains('cpm-open') ? ' cpm-open' : ''}`;
+        m.dataset.look = box ? 'box' : 'bar';
+        const color = pctColor(72);
+        const html = usable ? real.innerHTML : box
+            ? `<div class="cpm-box-row"><span class="cpm-box-name">예시</span><span class="cpm-box-num" style="color:${color}">72.0</span><span class="cpm-box-unit">%</span><span class="cpm-box-dday">D-9</span></div>`
+            : `<div class="cpm-row"><span class="cpm-src">예시</span><span class="cpm-track"><span class="cpm-fill" style="width:72%"></span></span><span class="cpm-text"><span class="cpm-n" style="color:${color}">72.0</span><small>%</small></span><span class="cpm-dday">D-9</span></div>`;
+        if (m._html !== html) { m.innerHTML = html; m._html = html; }
+        const bdw = real?.style.getPropertyValue('--cpm-bdw');
+        if (bdw) m.style.setProperty('--cpm-bdw', bdw);
+        themeEl(m);
+        m.style.setProperty('--cpm-k', String(bgNow() / 100));
+        stage.dataset.look = m.dataset.look;
+        stage.dataset.scene = stIsDark() ? 'dark' : 'light';
+    }
+    const applyTheme = () => { ['cpm-bar', 'cpm-box', 'cpm-pop', 'cpm-settings'].forEach((id) => themeEl(document.getElementById(id))); applyBg(); paintBg(); paintPreview(); };
 
     // Percent colour: green when full, through yellow, to red when empty (soft tones). Brighter on dark.
     const pctColor = (p) => `hsl(${Math.round(125 * Math.pow(Math.max(0, Math.min(100, p)) / 100, 1.6))}, 68%, ${isDark() ? 64 : 42}%)`;
@@ -537,6 +560,9 @@
     function placeBox() {
         const box = document.getElementById('cpm-box');
         if (!box) return;
+        // 채팅 칸·입력칸을 높이 띄우는 테마에서는 그 바로 위로 (상단 메뉴 창보다는 아래)
+        const z = ['sheld', 'form_sheld'].map((id) => document.getElementById(id)).filter(Boolean).map((el) => parseInt(getComputedStyle(el).zIndex, 10) || 0);
+        box.style.zIndex = String(Math.max(3000, ...z.map((n) => n + 1)));
         const p = settings().boxPos;
         if (p && p.x > 0 && p.y >= 0) {
             box.style.right = 'auto';
@@ -597,7 +623,7 @@
 
     // ---------- 빠른 창: 누르면 뜨는 작은 창 (계정별 켜기·끄기, 위치, 보기, 미터 끄기) ----------
     const VIEWS = [['one', '하나씩'], ['all', '전부 한꺼번에']];
-    const LOOKS = [['bar', '입력창 위'], ['box', '오른쪽 위']];
+    const LOOKS = [['bar', '상태창'], ['box', '플로팅']];
     const viewOf = (s) => (s.expanded ? 'all' : 'one');
     const isFloat = () => settings().look !== 'bar';
 
@@ -715,10 +741,30 @@
     }
     let syncSettingsUI = () => {};
 
+    // ---------- 알림은 화면이 다 켜진 뒤에 ----------
+    // 실리 로딩 화면이 떠 있는 동안 띄우면 가려진 채 사라진다. 로딩 화면이 걷히고, 탭을 보고 있을 때까지 미룬다.
+    let appReady = false; // 실리의 APP_READY
+    let shown = false; // 이제 알림을 띄워도 됨
+    const waiting = [];
+    const whenShown = (fn) => { if (shown) fn(); else waiting.push(fn); };
+    const loaderUp = () => ['preloader', 'loader', 'load-spinner'].some((id) => document.getElementById(id)?.getClientRects().length);
+    function watchReady() {
+        let clear = 0; // 로딩 화면 없이 지난 횟수 (0.5초마다)
+        const t = setInterval(() => {
+            clear = loaderUp() || document.hidden ? 0 : clear + 1;
+            // APP_READY를 못 받은 옛 버전은 로딩 화면이 5초 없으면 켜진 것으로 본다
+            if (clear < (appReady ? 3 : 10)) return;
+            clearInterval(t);
+            shown = true;
+            waiting.splice(0).forEach((fn) => { try { fn(); } catch (e) { console.error('[credit-meter]', e); } });
+        }, 500);
+    }
+    const note = (kind, msg) => whenShown(() => window.toastr?.[kind]?.(msg, '🪙 크레딧 미터'));
+
     // ---------- 가져오기 ----------
     function warnIfCrossed(prev, now, what) {
         if (prev == null || now == null || settings().lowAlert === false) return;
-        for (const t of [25, 10]) if (prev > t && now <= t) toastr?.warning?.(`${what} ${t}% 아래로 내려갔어요`, '🪙 크레딧 미터');
+        for (const t of [25, 10]) if (prev > t && now <= t) note('warning', `${what} ${t}% 아래로 내려갔어요`);
     }
     async function refreshAcc(a, manual = false) {
         if (!settings().enabled || !ready(a)) return;
@@ -735,11 +781,11 @@
                 // The balance went up (a top-up) or there is no reference yet: this is the new "full".
                 if (!(Number(a.peak) > 0) || d.bal > Number(a.peak) + 0.005 || a.peakCur !== d.cur) { a.peak = d.bal; a.peakCur = d.cur; save(); }
                 const t = Number(a.warn) || 0;
-                if (settings().lowAlert !== false && prev?.kind === 'bal' && t > 0 && prev.bal > t && d.bal <= t) toastr?.warning?.(`${name} 잔액이 ${money(t, d.cur)} 아래로 내려갔어요`, '🪙 크레딧 미터');
+                if (settings().lowAlert !== false && prev?.kind === 'bal' && t > 0 && prev.bal > t && d.bal <= t) note('warning', `${name} 잔액이 ${money(t, d.cur)} 아래로 내려갔어요`);
             } else if (d.pct != null) warnIfCrossed(prev?.pct, d.pct, `${name} 남은 양이`);
         } catch (e) {
             st.error = (e instanceof TypeError ? '브라우저가 직접 연결을 막았어요' : String(e.message || e)).slice(0, 120);
-            if (manual) toastr?.error?.(`${accName(a)}: ${st.error}`, '🪙 크레딧 미터');
+            if (manual) note('error', `${accName(a)}: ${st.error}`);
         } finally {
             st.loading = false; st.at = Date.now(); render();
         }
@@ -750,7 +796,7 @@
     const todayKey = () => { const n = new Date(); return `${n.getFullYear()}-${n.getMonth() + 1}-${n.getDate()}`; };
     function checkBillDay() {
         const s = settings();
-        if (!s.enabled || s.billAlarm === false) return;
+        if (!shown || !s.enabled || s.billAlarm === false) return;
         if (!s.alarmed || typeof s.alarmed !== 'object') s.alarmed = {};
         const today = todayKey();
         const due = accounts().filter((a) => {
@@ -865,8 +911,12 @@
               <div id="cpm-mode" class="cpm-seg cpm-seg-3">${MODES.map(([v, t]) => `<div class="cpm-seg-btn" data-v="${v}">${t}</div>`).join('')}</div>
               <div class="cpm-hint">자동은 실리 테마 글자색을 보고 밝게·어둡게를 골라요</div>
               <div class="cpm-title cpm-title-gap">불투명도</div>
+              <div class="cpm-stage" aria-hidden="true">
+                <div class="cpm-stage-chat"><b>미리보기</b><p>창밖으로 눈이 내리고 있었다. <q>오늘은 좀 늦었네.</q> 그가 웃으며 찻잔을 밀어 주었다. 김이 천천히 피어올랐다. <q>길이 미끄러웠어.</q> 나는 젖은 장갑을 벗어 난롯가에 올려 두고, 두 손으로 따뜻한 잔을 감싸 쥐었다. 멀리서 종소리가 들려왔다. <q>자고 갈 거지?</q> 대답 대신 고개를 끄덕이자 그가 등불을 하나 더 켰다.</p></div>
+                <div class="cpm-demo"></div>
+              </div>
               ${bgHtml()}
-              <div class="cpm-hint">낮출수록 맑은 유리처럼 투명해져요 · 미터를 꾹 누르면(박스는 그냥 누르면) 뜨는 창에서도 보면서 맞출 수 있어요</div>
+              <div class="cpm-hint">낮출수록 맑은 유리처럼 투명해져요</div>
             </div>
 
             <div class="cpm-card">
@@ -920,8 +970,8 @@
             el.querySelectorAll('#cpm-look .cpm-seg-btn').forEach((b) => b.classList.toggle('active', b.dataset.v === viewOf(s)));
             el.querySelector('.cpm-look-only').hidden = isFloat();
             el.querySelector('.cpm-look-hint').textContent = isFloat()
-                ? '상단 바 아래 작은 박스에 켜 둔 계정이 다 떠요 · 끌어서 옮기고, 누르면 켜기·끄기 창'
-                : '누를 때마다 켜 둔 계정이 하나씩 → 전부 순서로 넘어가요 · 꾹 누르면 켜기·끄기 창';
+                ? '화면에 떠 있는 작은 창에 켜 둔 계정이 다 떠요 · 끌어서 옮기고, 누르면 빠른 설정 창'
+                : '누를 때마다 켜 둔 계정이 하나씩 → 전부 순서로 넘어가요 · 꾹 누르면 빠른 설정 창';
         };
         $('cpm-place').addEventListener('click', (e) => {
             const b = e.target.closest('.cpm-seg-btn');
@@ -981,7 +1031,7 @@
             const T = TYPES[a.type];
             return `<details class="cpm-card cpm-conn cpm-acct" data-id="${escapeHtml(a.id)}"${open ? ' open' : ''}>
               <summary><span class="cpm-title cpm-acct-name"></span><span class="cpm-acct-type">${escapeHtml(T.label)}</span><span class="cpm-conn-state"></span></summary>
-              <div class="cpm-field"><span>이름 <small class="cpm-muted">(막대·박스에 보일 이름)</small></span><input data-f="name" type="text" maxlength="20" placeholder="${escapeHtml(T.def)}"></div>
+              <div class="cpm-field"><span>이름 <small class="cpm-muted">(미터에 보일 이름)</small></span><input data-f="name" type="text" maxlength="20" placeholder="${escapeHtml(T.def)}"></div>
               ${T.relay ? '<div class="cpm-field"><span>서버 주소</span><input data-f="relay" type="text" placeholder="https://…/v1"></div>' : ''}
               ${T.nokey ? `<label class="cpm-line cpm-line-top"><span>남은 양</span><span class="cpm-inline"><input data-f="manLeft" type="number" min="0" step="any" placeholder="0" style="width:84px"></span></label>
               <label class="cpm-line"><span>처음 양 <small class="cpm-muted">(넣으면 %로)</small></span><span class="cpm-inline"><input data-f="manTotal" type="number" min="0" step="any" placeholder="—" style="width:84px"></span></label>
@@ -1127,7 +1177,10 @@
         save();
         if (prev === VERSION || (!prev && !s.accounts.length)) return; // 같은 버전이거나 처음 설치
         if (s.updateNote === false) return; // 설정에서 끔
-        toastr?.info?.(`<div class="cpm-whatsnew">${WHATS_NEW}</div>`, `🪙 크레딧 미터 <span class="cpm-new-ver">v${VERSION}</span><span class="cpm-new-tag">NEW</span>`, { timeOut: 9000, extendedTimeOut: 3000, escapeHtml: false, closeButton: true });
+        const t = window.toastr?.info?.(`<div class="cpm-whatsnew">${WHATS_NEW}</div>`, `🪙 크레딧 미터 <span class="cpm-new-ver">v${VERSION}</span><span class="cpm-new-tag">NEW</span>`, { timeOut: 0, extendedTimeOut: 0, escapeHtml: false, closeButton: true });
+        if (!t) return;
+        // 화면을 처음 만질 때까지 남아 있다가, 그 뒤 9초 지나면 사라진다
+        document.addEventListener('pointerdown', () => setTimeout(() => window.toastr?.clear?.(t), 9000), { once: true, capture: true });
     }
 
     // ---------- 시작 ----------
@@ -1137,11 +1190,12 @@
         settings();
         addSettingsUI();
         render();
-        refreshAll(true).then(checkBillDay);
-        setTimeout(announceUpdate, 1500);
+        whenShown(announceUpdate);
+        refreshAll(true).then(() => whenShown(checkBillDay));
         schedule();
         const ev = c.eventSource, T = c.event_types || c.eventTypes;
         if (ev && T) {
+            if (T.APP_READY) ev.on(T.APP_READY, () => { appReady = true; });
             const later = () => { clearTimeout(afterMsgTimer); afterMsgTimer = setTimeout(() => refreshAll(true), 4000); };
             ev.on(T.MESSAGE_RECEIVED, later);
             ev.on(T.CHAT_CHANGED, () => setTimeout(render, 300));
@@ -1150,6 +1204,7 @@
                 ev.on(T.CHAT_COMPLETION_SETTINGS_READY, applyEffort);
             }
         }
+        watchReady();
         document.addEventListener('visibilitychange', () => { if (!document.hidden) { refreshAll(); checkBillDay(); } });
         window.addEventListener('resize', placeBox);
         window.addEventListener('resize', placePanel);
