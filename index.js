@@ -9,12 +9,12 @@
         document.head.appendChild(font);
     }
     const NAME = 'credit_meter';
-    const VERSION = '1.9.4';
+    const VERSION = '1.9.5';
     // 업데이트하면 한 번 보여줄 새 기능
-    const WHATS_NEW = '투명하게 해도 유리 느낌이 살아 있어요';
+    const WHATS_NEW = '투명하게 할수록 뒤 화면이 맑게 비쳐요';
     // 설정 맨 아래 「업데이트 내역」 (최신이 위, 최근 3개만 보임)
     const CHANGELOG = [
-        ['1.9.4', '글라스모피즘 새로 다듬음, 불투명도를 낮추면 맑은 유리처럼'],
+        ['1.9.5', '글라스모피즘 새로 다듬음, 불투명도를 낮출수록 뒤 화면이 맑게 비침'],
         ['1.9.0', '불투명도 조절, 충전 잔액도 막대·%로, 이름 잘림·줄 간격·PC 클릭 고침'],
         ['1.8.2', '첫 로딩이 빨라졌어요'],
         ['1.8.1', '설정 정리'],
@@ -276,7 +276,7 @@
         el.style.setProperty('--cpm-a', dark && p.da ? p.da : p.a);
         el.style.setProperty('--cpm-b', dark && p.db ? p.db : p.b);
     }
-    // 불투명도: 유리(흐림·테두리·반사)는 남기고 유리 색과 내용이 같이 옅어진다. 입력창 위 막대와 오른쪽 위 박스가 따로 기억
+    // 불투명도: 유리 테두리·반사는 남기고 색·내용·흐림이 같이 옅어져 뒤 화면이 비친다. 입력창 위 막대와 오른쪽 위 박스가 따로 기억
     const bgKey = () => (settings().look === 'box' ? 'boxOp' : 'barOp');
     const bgDef = () => 100;
     const bgNow = () => settings()[bgKey()] ?? bgDef();
