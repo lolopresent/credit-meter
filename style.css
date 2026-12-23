@@ -136,7 +136,6 @@
     box-shadow: 0 4px 14px rgba(30, 35, 50, .08);
     -webkit-backdrop-filter: blur(14px);
     backdrop-filter: blur(14px);
-    opacity: var(--cpm-box-opacity, .92);
     cursor: pointer;
     user-select: none;
     -webkit-user-select: none;
@@ -144,7 +143,7 @@
     touch-action: none;
     transition: opacity .2s ease, transform .12s ease;
 }
-#cpm-box:active { transform: scale(.97); opacity: 1; }
+#cpm-box:active { transform: scale(.97); }
 #cpm-box .cpm-box-row {
     display: grid;
     grid-template-columns: 46px 34px 10px 24px; /* 이름 · 숫자 · 단위 · D-day: 줄마다 같은 폭 */
@@ -600,3 +599,36 @@
     color: var(--cpm-ink); background: var(--cpm-glass-strong); border: 1px solid var(--cpm-line);
 }
 .cpm-bg-reset:disabled { opacity: .4; cursor: default; }
+
+/* ---------- 유리 (막대 · 박스) ----------
+   --cpm-k: 불투명도 .1~1. 유리 색과 내용은 옅어지고, 흐림·테두리·윗면 반사는 남는다.
+   !important: 테마나 실리의 「흐림 끄기」가 유리를 단색 판으로 만들지 않게 */
+#cpm-bar#cpm-bar, #cpm-box#cpm-box {
+    --g-tint: 255, 255, 255;
+    --g-a: .40;             /* 유리 색 진하기 */
+    --g-hi: .50;            /* 왼쪽 위에서 들어오는 빛 */
+    --g-lo: .22;            /* 오른쪽 아래 되비침 */
+    --g-edge: .55;
+    --g-top: .95;
+    --g-drop: rgba(40, 45, 70, .14);
+    background:
+        linear-gradient(135deg, rgba(255, 255, 255, calc(var(--g-hi) * (.3 + .7 * var(--cpm-k, 1)))) 0%, rgba(255, 255, 255, 0) 42%, rgba(255, 255, 255, 0) 64%, rgba(255, 255, 255, calc(var(--g-lo) * (.3 + .7 * var(--cpm-k, 1)))) 100%),
+        rgba(var(--g-tint), calc(var(--g-a) * var(--cpm-k, 1))) !important;
+    border: 1px solid rgba(255, 255, 255, var(--g-edge)) !important;
+    box-shadow:
+        0 8px 26px var(--g-drop),
+        inset 0 1px 0 rgba(255, 255, 255, var(--g-top)),
+        inset 0 0 12px rgba(255, 255, 255, calc(var(--g-lo) * .6)) !important;
+    -webkit-backdrop-filter: blur(16px) saturate(1.7) !important;
+    backdrop-filter: blur(16px) saturate(1.7) !important;
+}
+#cpm-bar#cpm-bar[data-cpm-mode=dark], #cpm-box#cpm-box[data-cpm-mode=dark] {
+    --g-tint: 40, 43, 56;
+    --g-a: .58;
+    --g-hi: .20;
+    --g-lo: .09;
+    --g-edge: .20;
+    --g-top: .30;
+    --g-drop: rgba(0, 0, 0, .38);
+}
+#cpm-bar .cpm-row, #cpm-box .cpm-box-row { opacity: calc(.12 + .88 * var(--cpm-k, 1)); }

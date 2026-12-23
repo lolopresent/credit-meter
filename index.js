@@ -9,12 +9,12 @@
         document.head.appendChild(font);
     }
     const NAME = 'credit_meter';
-    const VERSION = '1.9.3';
+    const VERSION = '1.9.4';
     // 업데이트하면 한 번 보여줄 새 기능
-    const WHATS_NEW = '불투명도를 낮추면 미터 전체가 투명해져요';
+    const WHATS_NEW = '투명하게 해도 유리 느낌이 살아 있어요';
     // 설정 맨 아래 「업데이트 내역」 (최신이 위, 최근 3개만 보임)
     const CHANGELOG = [
-        ['1.9.3', '불투명도를 낮추면 글씨·막대까지 전체가 투명해지게'],
+        ['1.9.4', '글라스모피즘 새로 다듬음, 불투명도를 낮추면 맑은 유리처럼'],
         ['1.9.0', '불투명도 조절, 충전 잔액도 막대·%로, 이름 잘림·줄 간격·PC 클릭 고침'],
         ['1.8.2', '첫 로딩이 빨라졌어요'],
         ['1.8.1', '설정 정리'],
@@ -28,7 +28,6 @@
         effort: 'low',
         look: 'bar',
         boxPos: null,
-        boxOpacity: 92,
         barOp: null, // 미터 전체 불투명도 10~100, null = 기본값
         boxOp: null,
         expanded: false,
@@ -70,7 +69,7 @@
         if (s.look !== 'box') s.look = 'bar'; // bar = the line above the input, box = the little box at the top right
         if (!PALETTES.some((p) => p.id === s.palette)) s.palette = 'serenity';
         if (!MODES.some(([v]) => v === s.mode)) s.mode = 'auto';
-        delete s.cacheGuard; delete s.barBg; delete s.boxBg; // 없앤 설정
+        delete s.cacheGuard; delete s.barBg; delete s.boxBg; delete s.boxOpacity; // 없앤 설정
         if (!Array.isArray(s.accounts)) migrateAccounts(s);
         return s;
     }
@@ -277,17 +276,16 @@
         el.style.setProperty('--cpm-a', dark && p.da ? p.da : p.a);
         el.style.setProperty('--cpm-b', dark && p.db ? p.db : p.b);
     }
-    // 불투명도: 글씨·막대·배경까지 미터 전체. 입력창 위 막대와 오른쪽 위 박스가 따로 기억
+    // 불투명도: 유리(흐림·테두리·반사)는 남기고 유리 색과 내용이 같이 옅어진다. 입력창 위 막대와 오른쪽 위 박스가 따로 기억
     const bgKey = () => (settings().look === 'box' ? 'boxOp' : 'barOp');
-    const bgDef = () => (settings().look === 'box' ? 92 : 100);
+    const bgDef = () => 100;
     const bgNow = () => settings()[bgKey()] ?? bgDef();
     function applyBg() {
         const s = settings();
         for (const [id, v] of [['cpm-bar', s.barOp], ['cpm-box', s.boxOp]]) {
             const el = document.getElementById(id);
             if (!el) continue;
-            // 테마 CSS가 !important로 정해 두어도 직접 고른 값이 이기게
-            if (v == null) el.style.removeProperty('opacity'); else el.style.setProperty('opacity', String(v / 100), 'important');
+            el.style.setProperty('--cpm-k', String((v ?? 100) / 100));
         }
     }
     const bgHtml = () => `<div class="cpm-range cpm-bg"><input type="range" min="10" max="100" step="1" value="${bgNow()}" aria-label="불투명도"><output>${bgNow()}%</output><button type="button" class="cpm-bg-reset"${settings()[bgKey()] == null ? ' disabled' : ''}>기본값</button></div>`;
@@ -586,7 +584,6 @@
         if (!s.enabled || !isFloat() || !list.length) { box?.remove(); return; }
         box = ensureBox();
         box.dataset.look = s.look;
-        box.style.setProperty('--cpm-box-opacity', String(Math.min(100, Math.max(20, Number(s.boxOpacity) || 92)) / 100));
         // Four columns shared by every line (name · number · unit · D-day), so the numbers line up.
         box.innerHTML = list.map((id) => {
             const r = rowState(id);
@@ -869,7 +866,7 @@
               <div class="cpm-hint">자동은 실리 테마 글자색을 보고 밝게·어둡게를 골라요</div>
               <div class="cpm-title cpm-title-gap">불투명도</div>
               ${bgHtml()}
-              <div class="cpm-hint">낮출수록 미터 전체가 투명해져요 · 미터를 꾹 누르면(박스는 그냥 누르면) 뜨는 창에서도 보면서 맞출 수 있어요</div>
+              <div class="cpm-hint">낮출수록 맑은 유리처럼 투명해져요 · 미터를 꾹 누르면(박스는 그냥 누르면) 뜨는 창에서도 보면서 맞출 수 있어요</div>
             </div>
 
             <div class="cpm-card">
