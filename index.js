@@ -9,11 +9,12 @@
         document.head.appendChild(font);
     }
     const NAME = 'credit_meter';
-    const VERSION = '2.1';
+    const VERSION = '2.1.1';
     // 업데이트하면 한 번 보여줄 새 기능
     const WHATS_NEW = '다른 줄과 겹치지 않고 항상 그 위에 떠요';
     // 설정 맨 아래 「업데이트 내역」 (최신이 위, 최근 3개만 보임)
     const CHANGELOG = [
+        ['2.1.1', '줄 위치를 테마가 막아 두거나 움직임 효과를 넣어도 겹치지 않게 다시 고침'],
         ['2.1', '입력창 위에 QR 버튼이나 다른 줄이 있으면 겹치지 않고 항상 그 위에 떠요'],
         ['2.0', '불투명도 미리보기, 투명하게 해도 글자는 또렷하게, 상태창·플로팅 이름, 늦게 켜져도 알림 보이게, 창이 채팅에 가려지던 것 고침'],
         ['1.9.5', '글라스모피즘 새로 다듬음, 불투명도를 낮출수록 뒤 화면이 맑게 비침'],
@@ -509,7 +510,7 @@
         if (!sendForm?.parentElement) return null;
         bar = document.createElement('div');
         bar.id = 'cpm-bar';
-        barLift = 0;
+        lastPlace = '';
         sendForm.parentElement.prepend(bar);
         // Tap: next account (… → 전부). Press and hold: the on/off panel. With only one account a tap opens the panel.
         tapHold(bar, () => { if (!flipSource()) openPanel(bar); }, () => openPanel(bar));
@@ -520,22 +521,35 @@
     // Themes often lift the quick-reply row out of the input box, so document order alone is not enough:
     // measure what is really drawn between the bar and the input box, and move up by the overlap.
     const BAR_GAP = 4;
-    let barLift = 0, barMoves = 0, placeQueued = 0;
+    let barMoves = 0, placeQueued = 0, lastPlace = '';
+    const ROW_SKIP = '#cpm-bar, #cpm-box, #cpm-pop, #cpm-alarm, #send_form, #form_sheld, #sheld, #chat, #toast-container, #dialogue_del_mes, #options, #extensionsMenu, .autoComplete-wrap, .popup, dialog, script, style, body, html';
     function rowsAboveInput(bar, form) {
         const f = form.getBoundingClientRect();
-        const sheld = form.parentElement;
-        const own = [...sheld.querySelectorAll(':scope > *, :scope > * > *, #qr--bar *')];
-        const floating = [...document.body.children].filter((el) => getComputedStyle(el).position === 'fixed');
-        const skip = '#cpm-bar, #cpm-box, #cpm-pop, #cpm-alarm, #send_form, #sheld, #toast-container, #dialogue_del_mes, #options, #extensionsMenu, .autoComplete-wrap, .popup, dialog, script, style, iframe';
-        return [...new Set([...own, ...floating])].filter((el) => !bar.contains(el) && !el.matches(skip) && !el.closest('#dialogue_del_mes')).map((el) => {
+        const found = new Set(form.parentElement.querySelectorAll(':scope > *, :scope > * > *, #qr--bar *'));
+        for (const el of document.body.children) if (getComputedStyle(el).position === 'fixed') found.add(el);
+        // Also whatever is really drawn there, however deep some other extension put it.
+        for (let y = f.top - 3; y > Math.max(0, f.top - 220); y -= 12) {
+            for (const x of [0.12, 0.37, 0.63, 0.88]) document.elementsFromPoint(f.left + f.width * x, y).forEach((el) => found.add(el));
+        }
+        const rows = [];
+        for (const el of found) {
+            if (bar.contains(el) || el.contains(bar) || el.matches(ROW_SKIP) || el.closest('#chat, #dialogue_del_mes, #cpm-pop, .popup, dialog')) continue;
             const r = el.getBoundingClientRect();
             // Rows only: a menu or window that opens for a moment is taller, an icon is smaller.
             const wide = el.closest('#qr--bar') ? r.width > 8 : r.width >= f.width * 0.35;
-            if (!wide || r.height < 8 || r.height > 130 || r.top >= f.top - 1 || r.bottom < f.top - 260) return null;
+            if (!wide || r.height < 8 || r.height > 130 || r.top >= f.top - 1 || r.bottom < f.top - 260) continue;
             const st = getComputedStyle(el);
-            if (st.visibility === 'hidden' || Number(st.opacity) < 0.05) return null;
-            return r;
-        }).filter(Boolean);
+            if (st.visibility === 'hidden' || Number(st.opacity) < 0.05) continue;
+            rows.push(r);
+        }
+        return rows.sort((x, y) => y.top - x.top);
+    }
+    function clearLift(bar) {
+        bar.style.removeProperty('margin-bottom');
+        bar.style.removeProperty('translate');
+        delete bar.dataset.lift;
+        const chat = document.getElementById('chat');
+        if (chat?.dataset.cpmPad) { chat.style.paddingBottom = ''; delete chat.dataset.cpmPad; }
     }
     function placeBar() {
         const bar = document.getElementById('cpm-bar');
@@ -543,25 +557,54 @@
         if (!bar || !form?.parentElement || !bar.offsetHeight) return;
         // Stay first in the stack. Capped, so two extensions that both insist cannot loop forever.
         if (bar !== form.parentElement.firstElementChild && barMoves < 20) { barMoves++; form.parentElement.prepend(bar); }
-        const setLift = (n) => { barLift = n; bar.style.marginBottom = n ? `${BAR_GAP + n}px` : ''; };
-        const missing = () => {
-            // offset-based, so the small press animation does not count
-            const b = bar.getBoundingClientRect();
-            let edge = b.bottom + barLift; // where the bar ends without any lift
-            let lift = 0;
-            // Climb over the rows one after another, in case several are stacked.
-            for (const r of rowsAboveInput(bar, form).sort((x, y) => y.top - x.top)) {
-                const bottom = edge - lift, top = bottom - bar.offsetHeight;
-                if (r.top < bottom + BAR_GAP - 0.5 && r.bottom > top) lift = Math.ceil(edge - r.top + BAR_GAP);
+        const hit = (rows = rowsAboveInput(bar, form)) => { const b = bar.getBoundingClientRect(); return rows.some((r) => r.top < b.bottom - 0.5 && r.bottom > b.top + 0.5); };
+        const shot = () => { const b = bar.getBoundingClientRect(); return [b.top, b.bottom, form.getBoundingClientRect().top, ...rowsAboveInput(bar, form).map((r) => r.top)].map(Math.round).join(); };
+        // Nothing moved since the last time: leave the page alone.
+        if (shot() === lastPlace) return;
+        if (!bar.dataset.lift && !hit()) { lastPlace = shot(); return; }
+
+        // Measure without any lift, then try the ways to lift until one really works. All of it happens before the next
+        // paint. Theme transitions are held off meanwhile, or the bar would be measured before it has moved.
+        const chat = document.getElementById('chat');
+        const fromEnd = chat ? chat.scrollHeight - chat.scrollTop - chat.clientHeight : 0;
+        bar.style.setProperty('transition', 'none', 'important');
+        clearLift(bar);
+        const start = bar.getBoundingClientRect();
+        const formTop = form.getBoundingClientRect().top;
+        let lift = 0;
+        // Climb over the rows one after another, in case several are stacked.
+        for (const r of rowsAboveInput(bar, form)) {
+            if (r.top < start.bottom - lift + BAR_GAP - 0.5 && r.bottom > start.top - lift) lift = start.bottom - r.top + BAR_GAP;
+        }
+        if (lift > 0) {
+            const goal = start.bottom - Math.min(320, lift);
+            const margin = parseFloat(getComputedStyle(bar).marginBottom) || 0;
+            const ways = {
+                margin: (n) => bar.style.setProperty('margin-bottom', `${margin + n}px`, 'important'), // the chat makes room by itself
+                shift: (n) => bar.style.setProperty('translate', `0 ${-n}px`, 'important'), // for themes that pin the bar or the rows
+            };
+            for (const [name, set] of Object.entries(ways)) {
+                clearLift(bar);
+                bar.dataset.lift = name;
+                let n = lift;
+                for (let i = 0; i < 4; i++) {
+                    set(n);
+                    const off = bar.getBoundingClientRect().bottom - goal;
+                    if (Math.abs(off) < 1) break;
+                    n = Math.min(600, Math.max(0, n + off)); // a zoomed page needs more or less than measured
+                }
+                if (!hit() && (name === 'shift' || Math.abs(form.getBoundingClientRect().top - formTop) < 2)) break;
             }
-            return Math.min(260, Math.max(0, lift));
-        };
-        const before = barLift;
-        const want = missing();
-        if (Math.abs(want - before) < 1) return;
-        setLift(want);
-        // A row that hangs on the whole stack moves together with the bar and can never be passed: go back.
-        if (want > before && missing() > want + 1) setLift(before);
+            if (bar.dataset.lift === 'shift' && chat) {
+                const under = chat.getBoundingClientRect().bottom - bar.getBoundingClientRect().top;
+                if (under > 0) { chat.style.paddingBottom = `${Math.ceil(under)}px`; chat.dataset.cpmPad = '1'; }
+            }
+        }
+        void bar.offsetHeight;
+        bar.style.removeProperty('transition');
+        // Keep the reading position, counted from the end of the chat.
+        if (chat) { const top = chat.scrollHeight - chat.clientHeight - fromEnd; if (Math.abs(chat.scrollTop - top) > 1) chat.scrollTop = top; }
+        lastPlace = shot();
     }
     function queuePlaceBar() {
         if (placeQueued) return;
@@ -656,7 +699,7 @@
     function renderBar() {
         const s = settings();
         let bar = document.getElementById('cpm-bar');
-        if (!s.enabled || isFloat()) { bar?.remove(); barLift = 0; return; }
+        if (!s.enabled || isFloat()) { if (bar) { clearLift(bar); bar.remove(); lastPlace = ''; } return; }
         bar = ensureBar();
         if (!bar) return;
         const list = shownSources();
