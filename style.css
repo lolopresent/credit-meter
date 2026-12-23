@@ -1,5 +1,4 @@
 /* 애플고딕이 없는 기기(안드로이드·윈도우)에서는 생김새가 가장 비슷한 Pretendard로 */
-@import url('https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css');
 
 /* 🪙 크레딧 미터 — 흰색 글래스모피즘 */
 #cpm-bar, #cpm-box, #cpm-pop, #cpm-settings, #cpm-alarm {

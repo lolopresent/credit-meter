@@ -1,11 +1,20 @@
 // 🪙 크레딧 미터 — 입력창 위(또는 오른쪽 위 박스)에 API 크레딧 남은 양을 보여줌
 (() => {
+    // 글꼴은 화면이 뜬 뒤 따로 받는다. CSS @import로 넣으면 다 받을 때까지 실리태번 로딩이 멈춘다.
+    if (!document.getElementById('lolo-font-pretendard')) {
+        const font = document.createElement('link');
+        font.id = 'lolo-font-pretendard';
+        font.rel = 'stylesheet';
+        font.href = 'https://cdn.jsdelivr.net/npm/pretendard@1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css';
+        document.head.appendChild(font);
+    }
     const NAME = 'credit_meter';
-    const VERSION = '1.8.1';
+    const VERSION = '1.8.2';
     // 업데이트하면 한 번 보여줄 새 기능
-    const WHATS_NEW = '설정 정리';
+    const WHATS_NEW = '첫 로딩이 빨라졌어요';
     // 설정 맨 아래 「업데이트 내역」 (최신이 위, 최근 3개만 보임)
     const CHANGELOG = [
+        ['1.8.2', '첫 로딩이 빨라졌어요'],
         ['1.8.1', '설정 정리'],
         ['1.7.2', '계정 추가를 접어 두기, 설정 맨 아래 업데이트 내역'],
         ['1.7.1', '요술봉 메뉴 아이콘 줄 맞춤, 업데이트 알림 새 디자인·끄기'],
