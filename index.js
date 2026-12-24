@@ -9,11 +9,12 @@
         document.head.appendChild(font);
     }
     const NAME = 'credit_meter';
-    const VERSION = '2.1.3';
+    const VERSION = '2.1.4';
     // 업데이트하면 한 번 보여줄 새 기능
-    const WHATS_NEW = '남은 날을 어디서나 D-9처럼 보여줘요';
+    const WHATS_NEW = '메뉴나 창을 열어도 상태창이 제자리에 있어요';
     // 설정 맨 아래 「업데이트 내역」 (최신이 위, 최근 3개만 보임)
     const CHANGELOG = [
+        ['2.1.4', '요술봉 메뉴나 다른 확장 창을 열면 상태창이 위로 올라가던 것 고침'],
         ['2.1.3', '설정과 작은 창의 남은 날도 상태창처럼 D-9로 보여요'],
         ['2.1.2', '잔액이 뜨는 계정(DeepSeek 등)도 다른 계정과 상태창 크기가 똑같아요'],
         ['2.1.1', '줄 위치를 테마가 막아 두거나 움직임 효과를 넣어도 겹치지 않게 다시 고침'],
@@ -525,6 +526,25 @@
     const BAR_GAP = 4;
     let barMoves = 0, placeQueued = 0, lastPlace = '';
     const ROW_SKIP = '#cpm-bar, #cpm-box, #cpm-pop, #cpm-alarm, #send_form, #form_sheld, #sheld, #chat, #toast-container, #dialogue_del_mes, #options, #extensionsMenu, .autoComplete-wrap, .popup, dialog, script, style, body, html';
+    // Menus and windows float over the page only while they are open, so the bar must not climb over them.
+    // Their inner lines look just like rows, so judge the floating box they sit in, not the line itself:
+    // a tall box is a menu or window, and so is a small one that showed up right after a tap.
+    const MENUS = '#chat, #dialogue_del_mes, #cpm-pop, #options, #extensionsMenu, .options-content, .list-group, .ctx-menu, .popup, dialog, [role=menu], [role=dialog], [popover]';
+    const isPopup = new WeakMap(); // floating box -> was it opened by a tap
+    let lastTap = -Infinity;
+    function inPopup(el, form) {
+        if (el.closest('#qr--bar')) return false;
+        if (el.closest(MENUS)) return true;
+        let box = null;
+        for (let n = el; n && !n.contains(form) && n !== form; n = n.parentElement) {
+            if (!/^(absolute|fixed)$/.test(getComputedStyle(n).position)) continue;
+            if (n.getBoundingClientRect().height > 130) return true;
+            box = n;
+        }
+        if (!box) return false;
+        if (!isPopup.has(box)) isPopup.set(box, performance.now() - lastTap < 3000);
+        return isPopup.get(box);
+    }
     function rowsAboveInput(bar, form) {
         const f = form.getBoundingClientRect();
         const found = new Set(form.parentElement.querySelectorAll(':scope > *, :scope > * > *, #qr--bar *'));
@@ -535,13 +555,13 @@
         }
         const rows = [];
         for (const el of found) {
-            if (bar.contains(el) || el.contains(bar) || el.matches(ROW_SKIP) || el.closest('#chat, #dialogue_del_mes, #cpm-pop, .popup, dialog')) continue;
+            if (bar.contains(el) || el.contains(bar) || el.matches(ROW_SKIP)) continue;
             const r = el.getBoundingClientRect();
             // Rows only: a menu or window that opens for a moment is taller, an icon is smaller.
             const wide = el.closest('#qr--bar') ? r.width > 8 : r.width >= f.width * 0.35;
             if (!wide || r.height < 8 || r.height > 130 || r.top >= f.top - 1 || r.bottom < f.top - 260) continue;
             const st = getComputedStyle(el);
-            if (st.visibility === 'hidden' || Number(st.opacity) < 0.05) continue;
+            if (st.visibility === 'hidden' || Number(st.opacity) < 0.05 || inPopup(el, form)) continue;
             rows.push(r);
         }
         return rows.sort((x, y) => y.top - x.top);
@@ -625,6 +645,8 @@
         new MutationObserver(() => { queuePlaceBar(); setTimeout(queuePlaceBar, 400); }).observe(document.head, { childList: true, subtree: true, characterData: true });
         sheld.addEventListener('transitionend', (e) => { if (!e.target.closest('#cpm-bar')) queuePlaceBar(); });
         window.addEventListener('resize', queuePlaceBar);
+        // Look again soon after a tap, so a window it opened is recognised as one.
+        for (const type of ['pointerdown', 'click']) document.addEventListener(type, () => { lastTap = performance.now(); setTimeout(queuePlaceBar, 300); }, { capture: true, passive: true });
         follow();
         setTimeout(queuePlaceBar, 1500); // late fonts and theme CSS
     }
