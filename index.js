@@ -9,11 +9,12 @@
         document.head.appendChild(font);
     }
     const NAME = 'credit_meter';
-    const VERSION = '2.1.4';
+    const VERSION = '2.1.5';
     // 업데이트하면 한 번 보여줄 새 기능
-    const WHATS_NEW = '메뉴나 창을 열어도 상태창이 제자리에 있어요';
+    const WHATS_NEW = '긴 채팅에서 화면을 누르거나 글을 쓸 때 더 가벼워졌어요';
     // 설정 맨 아래 「업데이트 내역」 (최신이 위, 최근 3개만 보임)
     const CHANGELOG = [
+        ['2.1.5', '긴 채팅에서 화면을 누르거나 글을 쓸 때 버벅이던 것 고침'],
         ['2.1.4', '요술봉 메뉴나 다른 확장 창을 열면 상태창이 위로 올라가던 것 고침'],
         ['2.1.3', '설정과 작은 창의 남은 날도 상태창처럼 D-9로 보여요'],
         ['2.1.2', '잔액이 뜨는 계정(DeepSeek 등)도 다른 계정과 상태창 크기가 똑같아요'],
@@ -545,17 +546,27 @@
         if (!isPopup.has(box)) isPopup.set(box, performance.now() - lastTap < 3000);
         return isPopup.get(box);
     }
-    function rowsAboveInput(bar, form) {
+    // Finding what is drawn above the input box is the slow part (the browser has to hit-test the whole chat),
+    // so it is done once per placement. Measuring the found elements again afterwards is cheap.
+    function thingsAboveInput(bar, form) {
         const f = form.getBoundingClientRect();
         const found = new Set(form.parentElement.querySelectorAll(':scope > *, :scope > * > *, #qr--bar *'));
         for (const el of document.body.children) if (getComputedStyle(el).position === 'fixed') found.add(el);
         // Also whatever is really drawn there, however deep some other extension put it.
         for (let y = f.top - 3; y > Math.max(0, f.top - 220); y -= 12) {
-            for (const x of [0.12, 0.37, 0.63, 0.88]) document.elementsFromPoint(f.left + f.width * x, y).forEach((el) => found.add(el));
+            // A row is at least 35% wide, so it always covers one of these two spots.
+            for (const x of [0.33, 0.67]) {
+                // Asking only for the top element is quick. Most spots are bare chat, and then nothing covers it there.
+                const at = [f.left + f.width * x, y];
+                if (!document.elementFromPoint(...at)?.closest('#chat')) document.elementsFromPoint(...at).forEach((el) => found.add(el));
+            }
         }
+        return [...found].filter((el) => !bar.contains(el) && !el.contains(bar) && !el.matches(ROW_SKIP) && !el.closest('#chat'));
+    }
+    function rowsAboveInput(things, form) {
+        const f = form.getBoundingClientRect();
         const rows = [];
-        for (const el of found) {
-            if (bar.contains(el) || el.contains(bar) || el.matches(ROW_SKIP)) continue;
+        for (const el of things) {
             const r = el.getBoundingClientRect();
             // Rows only: a menu or window that opens for a moment is taller, an icon is smaller.
             const wide = el.closest('#qr--bar') ? r.width > 8 : r.width >= f.width * 0.35;
@@ -577,13 +588,18 @@
         const bar = document.getElementById('cpm-bar');
         const form = document.getElementById('send_form');
         if (!bar || !form?.parentElement || !bar.offsetHeight) return;
+        // A window that covers the whole page is open: nobody sees the bar. The 'close' listener looks again.
+        if (document.querySelector('dialog:modal')) return;
         // Stay first in the stack. Capped, so two extensions that both insist cannot loop forever.
         if (bar !== form.parentElement.firstElementChild && barMoves < 20) { barMoves++; form.parentElement.prepend(bar); }
-        const hit = (rows = rowsAboveInput(bar, form)) => { const b = bar.getBoundingClientRect(); return rows.some((r) => r.top < b.bottom - 0.5 && r.bottom > b.top + 0.5); };
-        const shot = () => { const b = bar.getBoundingClientRect(); return [b.top, b.bottom, form.getBoundingClientRect().top, ...rowsAboveInput(bar, form).map((r) => r.top)].map(Math.round).join(); };
+        let things = thingsAboveInput(bar, form);
+        const hit = (rows = rowsAboveInput(things, form)) => { const b = bar.getBoundingClientRect(); return rows.some((r) => r.top < b.bottom - 0.5 && r.bottom > b.top + 0.5); };
+        const shot = (rows = rowsAboveInput(things, form)) => { const b = bar.getBoundingClientRect(); return [b.top, b.bottom, form.getBoundingClientRect().top, ...rows.map((r) => r.top)].map(Math.round).join(); };
         // Nothing moved since the last time: leave the page alone.
-        if (shot() === lastPlace) return;
-        if (!bar.dataset.lift && !hit()) { lastPlace = shot(); return; }
+        const rowsNow = rowsAboveInput(things, form);
+        const now = shot(rowsNow);
+        if (now === lastPlace) return;
+        if (!bar.dataset.lift && !hit(rowsNow)) { lastPlace = now; return; }
 
         // Measure without any lift, then try the ways to lift until one really works. All of it happens before the next
         // paint. Theme transitions are held off meanwhile, or the bar would be measured before it has moved.
@@ -591,11 +607,12 @@
         const fromEnd = chat ? chat.scrollHeight - chat.scrollTop - chat.clientHeight : 0;
         bar.style.setProperty('transition', 'none', 'important');
         clearLift(bar);
+        things = thingsAboveInput(bar, form); // rows may have come down with the bar
         const start = bar.getBoundingClientRect();
         const formTop = form.getBoundingClientRect().top;
         let lift = 0;
         // Climb over the rows one after another, in case several are stacked.
-        for (const r of rowsAboveInput(bar, form)) {
+        for (const r of rowsAboveInput(things, form)) {
             if (r.top < start.bottom - lift + BAR_GAP - 0.5 && r.bottom > start.top - lift) lift = start.bottom - r.top + BAR_GAP;
         }
         if (lift > 0) {
@@ -637,7 +654,11 @@
         const sheld = form?.parentElement;
         if (!sheld) return;
         const size = new ResizeObserver(queuePlaceBar);
-        const follow = () => { [sheld, form, document.getElementById('qr--bar')].filter(Boolean).forEach((el) => size.observe(el)); queuePlaceBar(); };
+        const follow = (list) => {
+            if (Array.isArray(list) && list.every((m) => m.target.closest?.('#cpm-bar'))) return; // the bar's own redraw places itself
+            [sheld, form, document.getElementById('qr--bar')].filter(Boolean).forEach((el) => size.observe(el));
+            queuePlaceBar();
+        };
         // Rows appear, vanish or get restyled (QR sets, other extensions).
         new MutationObserver(follow).observe(sheld, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'hidden'] });
         new MutationObserver(queuePlaceBar).observe(document.body, { childList: true });
@@ -645,8 +666,21 @@
         new MutationObserver(() => { queuePlaceBar(); setTimeout(queuePlaceBar, 400); }).observe(document.head, { childList: true, subtree: true, characterData: true });
         sheld.addEventListener('transitionend', (e) => { if (!e.target.closest('#cpm-bar')) queuePlaceBar(); });
         window.addEventListener('resize', queuePlaceBar);
+        document.addEventListener('close', queuePlaceBar, true); // a covering window has closed
         // Look again soon after a tap, so a window it opened is recognised as one.
-        for (const type of ['pointerdown', 'click']) document.addEventListener(type, () => { lastTap = performance.now(); setTimeout(queuePlaceBar, 300); }, { capture: true, passive: true });
+        // Most taps open nothing, so look only when something outside the chat really changed.
+        let tapTimer = 0, tapChanged = false;
+        const tapWatch = new MutationObserver((list) => {
+            if (tapChanged) return;
+            tapChanged = list.some((m) => { const el = m.target.nodeType === 1 ? m.target : m.target.parentElement; return el && !el.closest('#chat, #cpm-bar, #cpm-box, #cpm-pop, #cpm-settings'); });
+        });
+        const afterTap = () => { tapTimer = 0; tapWatch.disconnect(); if (tapChanged) queuePlaceBar(); tapChanged = false; };
+        for (const type of ['pointerdown', 'click']) document.addEventListener(type, () => {
+            lastTap = performance.now();
+            if (!tapTimer) tapWatch.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'style', 'hidden', 'open'] });
+            clearTimeout(tapTimer);
+            tapTimer = setTimeout(afterTap, 300);
+        }, { capture: true, passive: true });
         follow();
         setTimeout(queuePlaceBar, 1500); // late fonts and theme CSS
     }
