@@ -9,11 +9,12 @@
         document.head.appendChild(font);
     }
     const NAME = 'credit_meter';
-    const VERSION = '2.1.5';
+    const VERSION = '2.1.6';
     // 업데이트하면 한 번 보여줄 새 기능
-    const WHATS_NEW = '긴 채팅에서 화면을 누르거나 글을 쓸 때 더 가벼워졌어요';
+    const WHATS_NEW = '결제일 경고창과 작은 창이 화면 위로 잘리지 않아요';
     // 설정 맨 아래 「업데이트 내역」 (최신이 위, 최근 3개만 보임)
     const CHANGELOG = [
+        ['2.1.6', '테마에 따라 결제일 경고창과 작은 창이 화면 위로 밀려 잘리던 것, 지난 결제일로 경고가 또 뜨던 것 고침. 경고창에는 이름만 보여요. 상태창을 꾹 눌러도 창이 안 보이던 것, 테마가 글자를 키워 플로팅 이름과 D-DAY가 잘리던 것 고침. 플로팅은 계정마다 한 줄로 작아졌어요 (날짜는 누르면 보여요)'],
         ['2.1.5', '긴 채팅에서 화면을 누르거나 글을 쓸 때 버벅이던 것 고침'],
         ['2.1.4', '요술봉 메뉴나 다른 확장 창을 열면 상태창이 위로 올라가던 것 고침'],
         ['2.1.3', '설정과 작은 창의 남은 날도 상태창처럼 D-9로 보여요'],
@@ -351,13 +352,14 @@
         return d;
     }
     function dday(when) {
-        const d = when ? new Date(when) : null;
-        if (!d || isNaN(d)) return '';
+        const d = asDate(when);
+        if (!d) return '';
         const day = (x) => new Date(x.getFullYear(), x.getMonth(), x.getDate());
         const n = Math.round((day(d) - day(new Date())) / 86400000);
-        return n > 0 ? `D-${n}` : 'D-DAY';
+        return n > 0 ? `D-${n}` : n === 0 ? 'D-DAY' : ''; // already past: nothing to count down to
     }
-    const asDate = (v) => { const d = v ? new Date(v) : null; return d && !isNaN(d) ? d : null; };
+    // "2026-12-26" alone would be read as UTC and land on the day before in the Americas
+    const asDate = (v) => { const d = v ? new Date(/^\d{4}-\d\d-\d\d$/.test(v) ? v + 'T00:00:00' : v) : null; return d && !isNaN(d) ? d : null; };
     // 충전일(크레딧 다시 차는 날)과 결제일(돈 나가는 날). 직접 넣은 날이 먼저, 없으면 서비스가 알려주는 날.
     const refillOf = (a, d) => nextBilling(a.refillDay) || asDate(d?.reset);
     const billOf = (a, d) => nextBilling(a.subDay) || asDate(d?.end) || asDate(d?.expire);
@@ -368,7 +370,9 @@
     function lampOf(id) {
         const a = accById(id);
         if (!a || settings().lampOn === false) return '';
-        const t = dday(billOf(a, S(id).d));
+        const bill = billOf(a, S(id).d);
+        if (!bill || (bill < new Date() && !sameDay(bill, new Date()))) return '';
+        const t = dday(bill);
         // SVG 원: CSS 둥근 상자는 화면 배율에 따라 1픽셀씩 찌그러져 네모처럼 보인다
         const dot = (cls, title) => `<svg class="cpm-lamp ${cls}" viewBox="0 0 10 10" role="img" aria-label="${title}"><title>${title}</title><circle cx="5" cy="5" r="5"/></svg>`;
         if (t === 'D-DAY') return dot('cpm-lamp-today', '오늘 결제일');
@@ -376,7 +380,7 @@
         return m ? dot('cpm-lamp-soon', `결제일 ${m[1]}일 전`) : '';
     }
     const md = (d) => `${d.getMonth() + 1}/${d.getDate()}`;
-    const daysLeft = (d) => { const t = dday(d); return t === 'D-DAY' ? '오늘' : t; };
+    const daysLeft = (d) => { const t = dday(d); return t === 'D-DAY' ? '오늘' : t || '지남'; };
     const ddHtml = (d, date) => (date ? `<small class="cpm-dd-date">${md(date)}</small>` : '') + escapeHtml(d || '');
     const LIMIT_RESET = { daily: '매일', weekly: '매주', monthly: '매달' };
 
@@ -797,6 +801,13 @@
     const viewOf = (s) => (s.expanded ? 'all' : 'one');
     const isFloat = () => settings().look !== 'bar';
 
+    // Some themes make <body> the frame that position:fixed is measured from, and that frame can be 0px tall.
+    // The browser's top layer is always measured from the real screen.
+    function toTopLayer(el) {
+        if (typeof el.showPopover !== 'function') return;
+        el.setAttribute('popover', 'manual');
+        try { el.showPopover(); } catch { el.removeAttribute('popover'); }
+    }
     let panelAnchor = null;
     function closePanel() {
         document.getElementById('cpm-pop')?.remove();
@@ -815,6 +826,7 @@
         const pop = document.createElement('div');
         pop.id = 'cpm-pop';
         document.body.appendChild(pop);
+        toTopLayer(pop);
         paintPanel();
         document.addEventListener('pointerdown', outsidePanel, true);
         refreshAll(true).then(paintPanel);
@@ -886,6 +898,9 @@
         pop.style.left = Math.min(Math.max(8, a.right - w), innerWidth - w - 8) + 'px';
         if (a.top < innerHeight / 2) { pop.style.top = (a.bottom + 8) + 'px'; pop.style.bottom = 'auto'; pop.style.maxHeight = (innerHeight - a.bottom - 16) + 'px'; }
         else { pop.style.bottom = (innerHeight - a.top + 8) + 'px'; pop.style.top = 'auto'; pop.style.maxHeight = (a.top - 16) + 'px'; }
+        // Older browsers without popover: undo whatever offset the theme's frame adds.
+        const gap = pop.matches('[popover]') ? 0 : a.top - 8 - pop.getBoundingClientRect().bottom;
+        if (a.top >= innerHeight / 2 && Math.abs(gap) > 24) pop.style.bottom = (parseFloat(pop.style.bottom) - gap) + 'px';
     }
 
     // ---------- 요술봉 메뉴: 미터 전체 켜기·끄기 ----------
@@ -964,6 +979,8 @@
 
     // ---------- 결제일 당일 알림 ----------
     const todayKey = () => { const n = new Date(); return `${n.getFullYear()}-${n.getMonth() + 1}-${n.getDate()}`; };
+    let alarmWait = null;
+    const modalOpen = () => { try { return !!document.querySelector('dialog:modal'); } catch { return !!document.querySelector('dialog[open]'); } };
     function checkBillDay() {
         const s = settings();
         if (!shown || !s.enabled || s.billAlarm === false) return;
@@ -972,9 +989,11 @@
         const due = accounts().filter((a) => {
             if (a.on === false || s.alarmed[a.id] === today) return false;
             const bill = billOf(a, S(a.id).d);
-            return bill && dday(bill) === 'D-DAY';
+            return sameDay(bill, new Date()); // a date already past must not ring again every day
         });
         if (!due.length) return;
+        // While one of SillyTavern's own dialogs is open, nothing outside it can be tapped: come back once it is closed.
+        if (modalOpen()) { clearTimeout(alarmWait); alarmWait = setTimeout(checkBillDay, 1500); return; }
         due.forEach((a) => { s.alarmed[a.id] = today; });
         save();
         showBillAlarm(due);
@@ -985,8 +1004,7 @@
         const wrap = document.createElement('div');
         wrap.id = 'cpm-alarm';
         const rows = due.map((a) => {
-            const why = a.subDay ? `매달 ${a.subDay}일` : S(a.id).d?.expire ? '크레딧 만료' : '구독 결제';
-            return `<div class="cpm-al-row"><span class="cpm-al-name">${escapeHtml(accName(a))}</span><small>${why}</small></div>`;
+            return `<div class="cpm-al-row"><span class="cpm-al-name">${escapeHtml(accName(a))}</span></div>`;
         }).join('');
         wrap.innerHTML = `<div class="cpm-al-card" role="alertdialog" aria-modal="true" aria-labelledby="cpm-al-title">
             <button type="button" class="cpm-al-x" aria-label="닫기">×</button>
@@ -998,6 +1016,7 @@
             <button type="button" class="cpm-al-off">결제일 경고창 그만 띄우기</button>
         </div>`;
         document.body.appendChild(wrap);
+        toTopLayer(wrap);
         themeEl(wrap);
         const close = () => { wrap.remove(); document.removeEventListener('keydown', onKey, true); };
         const onKey = (e) => { if (e.key === 'Escape') close(); };

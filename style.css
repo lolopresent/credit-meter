@@ -70,19 +70,19 @@
 }
 :is(#cpm-bar, .cpm-demo-bar) .cpm-text {
     flex: none;
-    font-size: 0.85em;
-    font-weight: 700;
+    font-size: 0.85em !important;
+    font-weight: 700 !important;
     white-space: nowrap;
     font-variant-numeric: tabular-nums;
 }
-:is(#cpm-bar, .cpm-demo-bar) .cpm-text small { font-size: .75em; opacity: .6; margin-left: 1px; }
+:is(#cpm-bar, .cpm-demo-bar) .cpm-text small { font-size: .75em !important; opacity: .6; margin-left: 1px; }
 /* 이름 칸: 박스처럼 작은 회색 대문자 */
 :is(#cpm-bar, .cpm-demo-bar) .cpm-src {
     flex: none;
     display: grid;
     max-width: 42%;
-    font-size: 0.68em;
-    font-weight: 700;
+    font-size: 0.68em !important;
+    font-weight: 700 !important;
     letter-spacing: .05em;
     text-transform: uppercase;
     color: var(--cpm-sub);
@@ -96,8 +96,8 @@
 /* D-day: 박스처럼 테두리 없는 작은 회색 글자, 사흘 남으면 진하게 */
 :is(#cpm-bar, .cpm-demo-bar) .cpm-dday {
     flex: none;
-    font-size: 0.7em;
-    font-weight: 700;
+    font-size: 0.7em !important;
+    font-weight: 700 !important;
     color: var(--cpm-sub);
     white-space: nowrap;
     font-variant-numeric: tabular-nums;
@@ -106,7 +106,7 @@
 :is(#cpm-bar, .cpm-demo-bar) .cpm-warn .cpm-fill { background: linear-gradient(90deg, #f4b8b0, #e06a5f); }
 :is(#cpm-bar, .cpm-demo-bar) .cpm-low .cpm-fill { background: linear-gradient(90deg, #ef8e86, #d43a3a); }
 :is(#cpm-bar, .cpm-demo-bar) .cpm-err .cpm-track { display: none; }
-:is(#cpm-bar, .cpm-demo-bar) .cpm-err .cpm-text { flex: 1 1 auto; font-weight: 500; opacity: .75; overflow: hidden; text-overflow: ellipsis; }
+:is(#cpm-bar, .cpm-demo-bar) .cpm-err .cpm-text { flex: 1 1 auto; font-weight: 500 !important; opacity: .75; overflow: hidden; text-overflow: ellipsis; }
 :is(#cpm-bar, .cpm-demo-bar).cpm-loading .cpm-fill { opacity: .6; }
 /* 쓴 금액만 아는 계정(가득이 없음): 막대 없이 금액만 */
 :is(#cpm-bar, .cpm-demo-bar) .cpm-bal .cpm-track { visibility: hidden; }
@@ -150,10 +150,10 @@
     align-items: baseline;
     line-height: 1.2;
 }
-:is(#cpm-box, .cpm-demo-box) .cpm-box-name { font-size: 7.5px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--gl-sub); white-space: nowrap; }
-:is(#cpm-box, .cpm-demo-box) .cpm-box-num { font-size: 11px; font-weight: 700; letter-spacing: -.01em; font-variant-numeric: tabular-nums; white-space: nowrap; text-align: right; }
-:is(#cpm-box, .cpm-demo-box) .cpm-box-unit { font-size: 7.5px; font-weight: 600; color: var(--gl-sub); white-space: nowrap; padding-left: 1px; }
-:is(#cpm-box, .cpm-demo-box) .cpm-box-dday { font-size: 7.5px; font-weight: 700; color: var(--gl-sub); text-align: right; padding-left: 4px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+:is(#cpm-box, .cpm-demo-box) .cpm-box-name { font-size: 7.5px !important; font-weight: 700 !important; letter-spacing: .04em; text-transform: uppercase; color: var(--gl-sub); white-space: nowrap; }
+:is(#cpm-box, .cpm-demo-box) .cpm-box-num { font-size: 11px !important; font-weight: 700 !important; letter-spacing: -.01em; font-variant-numeric: tabular-nums; white-space: nowrap; text-align: right; }
+:is(#cpm-box, .cpm-demo-box) .cpm-box-unit { font-size: 7.5px !important; font-weight: 600 !important; color: var(--gl-sub); white-space: nowrap; padding-left: 1px; }
+:is(#cpm-box, .cpm-demo-box) .cpm-box-dday { font-size: 7.5px !important; font-weight: 700 !important; color: var(--gl-sub); text-align: right; padding-left: 4px; white-space: nowrap; font-variant-numeric: tabular-nums; }
 :is(#cpm-box, .cpm-demo-box) .cpm-box-dday:empty { visibility: hidden; }
 :is(#cpm-box, .cpm-demo-box) .cpm-warn .cpm-box-num { color: var(--gl-warn); }
 :is(#cpm-box, .cpm-demo-box) .cpm-low .cpm-box-num { color: var(--gl-low); }
@@ -177,27 +177,27 @@
     box-shadow: 0 16px 44px rgba(30, 35, 50, .2), inset 0 1px 0 rgba(255, 255, 255, .9);
     -webkit-backdrop-filter: blur(24px) saturate(1.8);
     backdrop-filter: blur(24px) saturate(1.8);
-    font-size: 14px;
+    font-size: 14px !important;
     animation: cpm-pop-in .16s ease-out;
 }
 @keyframes cpm-pop-in { from { opacity: 0; transform: translateY(-4px) scale(.98); } }
 #cpm-pop button { font: inherit; color: inherit; margin: 0; }
 #cpm-pop .cpm-p-head { display: flex; align-items: center; gap: 8px; padding: 0 2px 8px; }
-#cpm-pop .cpm-p-head b { font-size: 14px; }
-#cpm-pop .cpm-p-when { flex: 1; font-size: 11px; color: var(--gl-sub); }
-#cpm-pop .cpm-p-icon { width: 30px; height: 30px; border-radius: 50%; border: 1px solid var(--gl-edge); background: var(--gl-bg-strong); cursor: pointer; font-weight: 700; }
+#cpm-pop .cpm-p-head b { font-size: 14px !important; font-weight: 700 !important; }
+#cpm-pop .cpm-p-when { flex: 1; font-size: 11px !important; color: var(--gl-sub); }
+#cpm-pop .cpm-p-icon { width: 30px; height: 30px; border-radius: 50%; border: 1px solid var(--gl-edge); background: var(--gl-bg-strong); cursor: pointer; font-weight: 700 !important; }
 #cpm-pop .cpm-p-list { border-radius: 14px; background: var(--gl-bg); border: 1px solid var(--gl-edge); overflow: hidden; }
 #cpm-pop .cpm-p-row { display: grid; grid-template-columns: 1fr auto; column-gap: 12px; align-items: center; padding: 9px 12px; }
 #cpm-pop .cpm-p-row + .cpm-p-row { border-top: 1px solid var(--gl-line); }
 #cpm-pop .cpm-p-main { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; min-width: 0; }
-#cpm-pop .cpm-p-name { font-weight: 650; white-space: nowrap; }
-#cpm-pop .cpm-p-val { font-weight: 750; font-variant-numeric: tabular-nums; white-space: nowrap; }
-#cpm-pop .cpm-p-val small { font-size: .7em; font-weight: 600; color: var(--gl-sub); margin-left: 1px; }
-#cpm-pop .cpm-p-sub { grid-column: 1; font-size: 11px; color: var(--gl-sub); margin-top: 2px; line-height: 1.35; word-break: keep-all; }
+#cpm-pop .cpm-p-name { font-weight: 650 !important; white-space: nowrap; }
+#cpm-pop .cpm-p-val { font-weight: 750 !important; font-variant-numeric: tabular-nums; white-space: nowrap; }
+#cpm-pop .cpm-p-val small { font-size: .7em !important; font-weight: 600 !important; color: var(--gl-sub); margin-left: 1px; }
+#cpm-pop .cpm-p-sub { grid-column: 1; font-size: 11px !important; color: var(--gl-sub); margin-top: 2px; line-height: 1.35; word-break: keep-all; }
 #cpm-pop .cpm-p-switch { grid-column: 2; grid-row: 1 / span 2; }
 #cpm-pop .cpm-warn .cpm-p-val { color: var(--gl-warn); }
 #cpm-pop .cpm-low .cpm-p-val { color: var(--gl-low); }
-#cpm-pop .cpm-p-off .cpm-p-name, #cpm-pop .cpm-p-off .cpm-p-val { color: var(--gl-sub); font-weight: 500; }
+#cpm-pop .cpm-p-off .cpm-p-name, #cpm-pop .cpm-p-off .cpm-p-val { color: var(--gl-sub); font-weight: 500 !important; }
 #cpm-pop .cpm-p-switch {
     position: relative; width: 40px; height: 24px; padding: 0; border-radius: 24px; cursor: pointer;
     border: 1px solid var(--gl-line); background: var(--cpm-off); transition: background .2s;
@@ -209,16 +209,16 @@
 #cpm-pop .cpm-p-switch[aria-checked=true] { background: var(--cpm-dark); border-color: var(--cpm-dark); }
 #cpm-pop .cpm-p-switch[aria-checked=true]::after { transform: translateX(16px); }
 #cpm-pop .cpm-p-switch:disabled { opacity: .35; cursor: default; }
-#cpm-pop .cpm-p-label { font-size: 11px; font-weight: 600; color: var(--gl-sub); margin: 12px 4px 6px; }
+#cpm-pop .cpm-p-label { font-size: 11px !important; font-weight: 600 !important; color: var(--gl-sub); margin: 12px 4px 6px; }
 #cpm-pop .cpm-p-seg { display: grid; grid-template-columns: 1fr 1fr; gap: 3px; padding: 3px; border-radius: 12px; background: rgba(90, 95, 110, .1); }
-#cpm-pop .cpm-p-seg button { border: 0; background: transparent; border-radius: 9px; padding: 7px 0; font-size: 12.5px; color: var(--gl-sub); cursor: pointer; }
-#cpm-pop .cpm-p-seg button[aria-pressed=true] { background: var(--cpm-seg-on); color: var(--gl-ink); font-weight: 700; box-shadow: 0 2px 8px rgba(30, 35, 50, .1); }
-#cpm-pop .cpm-p-tip { font-weight: 500; opacity: .8; margin-left: 4px; }
+#cpm-pop .cpm-p-seg button { border: 0; background: transparent; border-radius: 9px; padding: 7px 0; font-size: 12.5px !important; color: var(--gl-sub); cursor: pointer; }
+#cpm-pop .cpm-p-seg button[aria-pressed=true] { background: var(--cpm-seg-on); color: var(--gl-ink); font-weight: 700 !important; box-shadow: 0 2px 8px rgba(30, 35, 50, .1); }
+#cpm-pop .cpm-p-tip { font-weight: 500 !important; opacity: .8; margin-left: 4px; }
 :is(#cpm-bar, .cpm-demo-bar) { transition: transform .12s ease; }
 :is(#cpm-bar, .cpm-demo-bar):active { transform: scale(.992); }
 #cpm-settings .cpm-look-only[hidden] { display: none; }
-#cpm-pop .cpm-p-off-btn { display: block; width: 100%; margin-top: 10px; padding: 9px 0; border-radius: 12px; border: 1px solid rgba(194, 79, 79, .25); background: rgba(194, 79, 79, .08); color: var(--gl-low); font-size: 13px; font-weight: 600; cursor: pointer; }
-#cpm-pop .cpm-p-foot { margin-top: 6px; text-align: center; font-size: 10.5px; color: var(--gl-sub); }
+#cpm-pop .cpm-p-off-btn { display: block; width: 100%; margin-top: 10px; padding: 9px 0; border-radius: 12px; border: 1px solid rgba(194, 79, 79, .25); background: rgba(194, 79, 79, .08); color: var(--gl-low); font-size: 13px !important; font-weight: 600 !important; cursor: pointer; }
+#cpm-pop .cpm-p-foot { margin-top: 6px; text-align: center; font-size: 10.5px !important; color: var(--gl-sub); }
 
 /* ---------- 설정 패널 ---------- */
 #cpm-settings .inline-drawer-content { padding-top: 6px; }
@@ -313,7 +313,7 @@
 :is(#cpm-bar, .cpm-demo-bar) .cpm-row:not(.cpm-err) .cpm-text > small { display: inline-block; width: 13px; }
 :is(#cpm-bar, .cpm-demo-bar) .cpm-n { display: inline-block; min-width: max(52px, var(--cpm-nw, 0em)); text-align: right; }
 :is(#cpm-bar, .cpm-demo-bar) .cpm-dday { min-width: max(38px, var(--cpm-dw, 0em)); text-align: right; } /* 「D-」가 줄마다 같은 자리에서 시작 */
-:is(#cpm-bar, .cpm-demo-bar) .cpm-pre, :is(#cpm-box, .cpm-demo-box) .cpm-pre, #cpm-pop .cpm-pre, #cpm-settings .cpm-pre { font-size: 1em; font-weight: inherit; margin-right: 0; }
+:is(#cpm-bar, .cpm-demo-bar) .cpm-pre, :is(#cpm-box, .cpm-demo-box) .cpm-pre, #cpm-pop .cpm-pre, #cpm-settings .cpm-pre { font-size: 1em !important; font-weight: inherit !important; margin-right: 0; }
 #cpm-pop .cpm-p-val { min-width: 64px; text-align: right; }
 #cpm-pop .cpm-p-val .cpm-n { display: inline-block; min-width: 44px; text-align: right; }
 #cpm-pop .cpm-p-val small:last-child:not(.cpm-pre) { display: inline-block; width: 10px; margin-left: 0; }
@@ -321,7 +321,7 @@
 /* 금액: $는 숫자 칸 왼쪽 끝, 숫자는 오른쪽 끝 (D-day와 같은 방식) */
 :is(#cpm-bar, .cpm-demo-bar) .cpm-n.cpm-n-money, :is(#cpm-box, .cpm-demo-box) .cpm-box-num.cpm-n-money, #cpm-pop .cpm-n.cpm-n-money { display: inline-flex; justify-content: space-between; align-items: baseline; }
 .cpm-dd-split { display: inline-flex; justify-content: space-between; }
-.cpm-dd-u { font-size: .85em; font-weight: 600; margin-left: 1px; }
+.cpm-dd-u { font-size: .85em !important; font-weight: 600 !important; margin-left: 1px; }
 #cpm-settings .cpm-line-top { margin-top: 8px; }
 #cpm-settings .cpm-muted { font-size: .8em; color: var(--cpm-sub); font-weight: 400; }
 /* 설정 맨 위: 켜 둔 서비스마다 남은 양 */
@@ -349,8 +349,8 @@
 /* 날짜 + 남은 날: 날짜는 흐리게 */
 /* 날짜(위, 작고 흐리게) / 남은 날(아래) 두 줄 */
 :is(#cpm-bar, .cpm-demo-bar) .cpm-dday { display: flex; flex-direction: column; align-items: flex-end; line-height: 1.1; }
-.cpm-dd-date { display: block; font-weight: 600; opacity: .6; font-size: .82em; font-variant-numeric: tabular-nums; }
-:is(#cpm-bar, .cpm-demo-bar) .cpm-text small.cpm-pre, #cpm-pop .cpm-p-val small.cpm-pre, #cpm-settings .cpm-st-val small.cpm-pre { font-size: 1em; opacity: 1; color: inherit; margin: 0; }
+.cpm-dd-date { display: block; font-weight: 600 !important; opacity: .6; font-size: .82em !important; font-variant-numeric: tabular-nums; }
+:is(#cpm-bar, .cpm-demo-bar) .cpm-text small.cpm-pre, #cpm-pop .cpm-p-val small.cpm-pre, #cpm-settings .cpm-st-val small.cpm-pre { font-size: 1em !important; opacity: 1; color: inherit; margin: 0; }
 
 /* ---------- 어두운 버전 ---------- */
 :is(#cpm-bar, .cpm-demo-bar)[data-cpm-mode=dark], :is(#cpm-box, .cpm-demo-box)[data-cpm-mode=dark], #cpm-pop[data-cpm-mode=dark], #cpm-settings[data-cpm-mode=dark], #cpm-alarm[data-cpm-mode=dark] {
@@ -466,24 +466,24 @@
 @keyframes cpm-al-in { from { opacity: 0; transform: translateY(8px) scale(.96); } }
 #cpm-alarm button { font: inherit; margin: 0; cursor: pointer; }
 #cpm-alarm .cpm-al-x {
-    position: absolute; top: 7px; right: 7px; width: 22px; height: 22px; padding: 0; border-radius: 50%; line-height: 20px; font-size: 14px;
+    position: absolute; top: 7px; right: 7px; width: 22px; height: 22px; padding: 0; border-radius: 50%; line-height: 20px; font-size: 14px !important;
     color: var(--cpm-sub); background: var(--cpm-track); border: 1px solid var(--cpm-line);
 }
-#cpm-alarm .cpm-al-siren { font-size: 24px; line-height: 1; margin-top: 4px; display: inline-block; animation: cpm-siren 1.1s ease-in-out infinite; filter: drop-shadow(0 2px 4px rgba(229, 72, 77, .2)); }
+#cpm-alarm .cpm-al-siren { font-size: 24px !important; line-height: 1; margin-top: 4px; display: inline-block; animation: cpm-siren 1.1s ease-in-out infinite; filter: drop-shadow(0 2px 4px rgba(229, 72, 77, .2)); }
 @keyframes cpm-siren { 0%, 100% { transform: scale(1); filter: drop-shadow(0 2px 4px rgba(229, 72, 77, .2)); } 50% { transform: scale(1.06); filter: drop-shadow(0 2px 8px rgba(229, 72, 77, .5)); } }
 @media (prefers-reduced-motion: reduce) { #cpm-alarm .cpm-al-siren, #cpm-alarm .cpm-al-card, #cpm-alarm { animation: none; } }
-#cpm-alarm .cpm-al-title { margin: 8px 0 8px; font-size: 14px; font-weight: 800; letter-spacing: -.01em; }
+#cpm-alarm .cpm-al-title { margin: 8px 0 8px; font-size: 14px !important; font-weight: 800 !important; letter-spacing: -.01em; }
 #cpm-alarm .cpm-al-list { border-radius: 14px; background: var(--cpm-glass); border: 1px solid var(--cpm-edge); text-align: left; }
-#cpm-alarm .cpm-al-row { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; padding: 6px 10px; }
+#cpm-alarm .cpm-al-row { display: flex; align-items: baseline; justify-content: center; gap: 10px; padding: 6px 10px; }
 #cpm-alarm .cpm-al-row + .cpm-al-row { border-top: 1px solid var(--cpm-line); }
-#cpm-alarm .cpm-al-name { font-weight: 700; font-size: 12.5px; }
-#cpm-alarm .cpm-al-row > small { font-size: 11px; color: var(--cpm-sub); white-space: nowrap; }
-#cpm-alarm .cpm-al-name small { margin-left: 6px; font-weight: 500; font-size: 11.5px; color: var(--cpm-sub); }
-#cpm-alarm .cpm-al-left { font-weight: 800; font-size: 15px; font-variant-numeric: tabular-nums; }
-#cpm-alarm .cpm-al-left small { font-size: .7em; color: var(--cpm-sub); margin-left: 1px; }
-#cpm-alarm .cpm-al-hint { margin: 7px 0 9px; font-size: 11px; color: var(--cpm-sub); }
+#cpm-alarm .cpm-al-name { font-weight: 700 !important; font-size: 12.5px !important; }
+#cpm-alarm .cpm-al-row > small { font-size: 11px !important; color: var(--cpm-sub); white-space: nowrap; }
+#cpm-alarm .cpm-al-name small { margin-left: 6px; font-weight: 500 !important; font-size: 11.5px !important; color: var(--cpm-sub); }
+#cpm-alarm .cpm-al-left { font-weight: 800 !important; font-size: 15px !important; font-variant-numeric: tabular-nums; }
+#cpm-alarm .cpm-al-left small { font-size: .7em !important; color: var(--cpm-sub); margin-left: 1px; }
+#cpm-alarm .cpm-al-hint { margin: 7px 0 9px; font-size: 11px !important; color: var(--cpm-sub); }
 #cpm-alarm .cpm-al-ok {
-    display: block; width: 100%; padding: 7px 0; border-radius: 11px; font-size: 12.5px; font-weight: 700;
+    display: block; width: 100%; padding: 7px 0; border-radius: 11px; font-size: 12.5px !important; font-weight: 700 !important;
     color: var(--cpm-on-ink); background: var(--cpm-dark); border: 0;
 }
 #cpm-alarm .cpm-al-ok:active, #cpm-alarm .cpm-al-x:active { transform: scale(.97); }
@@ -510,7 +510,7 @@
 
 #cpm-settings .cpm-ver { font-size: .7em; font-weight: 500; opacity: .5; margin-left: 4px; }
 
-#cpm-alarm .cpm-al-off { display: block; width: 100%; margin-top: 6px; padding: 4px 0; border: 0; background: transparent; font-size: 11px; color: var(--cpm-sub); text-decoration: underline; text-underline-offset: 2px; }
+#cpm-alarm .cpm-al-off { display: block; width: 100%; margin-top: 6px; padding: 4px 0; border: 0; background: transparent; font-size: 11px !important; color: var(--cpm-sub); text-decoration: underline; text-underline-offset: 2px; }
 #cpm-settings .cpm-alerts .cpm-line small.cpm-muted { display: block; margin-top: 1px; }
 
 #cpm-settings select.cpm-sel { padding: 5px 8px; border-radius: 10px; border: 1px solid var(--cpm-line); background: var(--cpm-glass-strong); color: var(--cpm-ink); font: inherit; font-size: .9em; }
@@ -586,7 +586,7 @@
 
 /* 날짜 칸에 보이는 잔액 */
 :is(#cpm-bar, .cpm-demo-bar) .cpm-dday.cpm-dmoney { color: var(--cpm-ink); }
-.cpm-dm-l { font-size: .8em; font-weight: 600; opacity: .6; margin-right: 3px; }
+.cpm-dm-l { font-size: .8em !important; font-weight: 600 !important; opacity: .6; margin-right: 3px; }
 
 /* 불투명도 */
 .cpm-bg { display: flex; align-items: center; gap: 10px; }
@@ -595,7 +595,7 @@
 .cpm-bg output { flex: none; width: 38px; text-align: right; font-size: 12.5px; font-weight: 600; color: var(--cpm-ink); font-variant-numeric: tabular-nums; }
 #cpm-settings .cpm-bg output { min-width: 0; }
 #cpm-pop .cpm-bg-reset, #cpm-settings .cpm-bg-reset {
-    flex: none; margin: 0; padding: 5px 10px; border-radius: 999px; cursor: pointer; font: inherit; font-size: 11.5px; font-weight: 600;
+    flex: none; margin: 0; padding: 5px 10px; border-radius: 999px; cursor: pointer; font: inherit; font-size: 11.5px !important; font-weight: 600 !important;
     color: var(--cpm-ink); background: var(--cpm-glass-strong); border: 1px solid var(--cpm-line);
 }
 .cpm-bg-reset:disabled { opacity: .4; cursor: default; }
@@ -658,3 +658,34 @@
 #cpm-settings .cpm-stage:has(.cpm-open) { height: 176px; }
 /* 막대는 배경을 따라 같이 옅어진다 (글자만 또렷하게) */
 :is(#cpm-bar, .cpm-demo-bar) .cpm-track { opacity: calc(.25 + .75 * var(--cpm-k, 1)); }
+
+/* 테마가 화면 기준을 바꿔도 경고창·작은 창이 밀리지 않게 (popover 기본 모양 지우기 포함) */
+#cpm-alarm { box-sizing: border-box; right: auto; bottom: auto; width: 100vw; height: 100vh; height: 100dvh; max-width: none; max-height: none; margin: 0; border: 0; overflow: auto; }
+#cpm-alarm .cpm-al-card { margin: auto; flex: none; }
+#cpm-pop { right: auto; height: auto; margin: 0; }
+:is(#cpm-alarm, #cpm-pop)::backdrop { display: none; }
+
+/* 확인 버튼: 작게 가운데로 */
+#cpm-alarm .cpm-al-ok { width: auto; min-width: 76px; margin: 0 auto; padding: 5px 16px; border-radius: 10px; font-size: 12px !important; }
+
+/* 테마가 span 글자 크기를 통째로 바꿔도 미터 글자는 그대로: 따로 크기를 안 정한 글자는 부모를 따른다 */
+:is(#cpm-bar, #cpm-box, #cpm-pop, #cpm-alarm, .cpm-demo-bar, .cpm-demo-box) :where(span, b) { font-size: inherit !important; font-weight: inherit !important; }
+
+/* 플로팅: 폭은 늘리지 않고, 글자를 칸에 맞는 크기로 */
+:is(#cpm-box, .cpm-demo-box) .cpm-box-row { grid-template-columns: minmax(30px, 72px) 34px 12px var(--cpm-bdw, 34px); }
+:is(#cpm-box, .cpm-demo-box) :is(.cpm-box-name, .cpm-box-unit, .cpm-box-dday) { font-size: 9px !important; }
+:is(#cpm-box, .cpm-demo-box) .cpm-box-name { letter-spacing: .01em; }
+:is(#cpm-box, .cpm-demo-box) .cpm-box-num { font-size: 12px !important; }
+:is(#cpm-box, .cpm-demo-box) .cpm-box-dday { line-height: 1.15; }
+@supports (grid-template-columns: subgrid) {
+    :is(#cpm-box, .cpm-demo-box) { display: grid; grid-template-columns: fit-content(72px) 34px 12px var(--cpm-bdw, 34px); }
+    :is(#cpm-box, .cpm-demo-box) .cpm-box-row { grid-column: 1 / -1; grid-template-columns: subgrid; }
+}
+
+/* 뒤 흐림이 안 먹는 테마에서도 채팅 글자가 비쳐 겹치지 않게 */
+#cpm-pop:not([data-cpm-mode=dark]) { background: linear-gradient(160deg, rgba(146, 168, 209, .14), rgba(247, 202, 201, .16)), rgba(255, 255, 255, .97); }
+#cpm-alarm { --cpm-al-bg: rgba(255, 255, 255, .98); }
+#cpm-alarm[data-cpm-mode=dark] { --cpm-al-bg: rgba(34, 36, 43, .98); }
+
+/* 플로팅은 계정마다 한 줄: D-day만 (날짜는 누르면 뜨는 창에) */
+:is(#cpm-box, .cpm-demo-box) .cpm-dd-date { display: none; }
