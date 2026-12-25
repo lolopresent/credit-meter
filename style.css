@@ -689,3 +689,17 @@
 
 /* 플로팅은 계정마다 한 줄: D-day만 (날짜는 누르면 뜨는 창에) */
 :is(#cpm-box, .cpm-demo-box) .cpm-dd-date { display: none; }
+
+/* 플로팅 크기 조절 (--cpm-z: 0.8 ~ 1.6) */
+#cpm-box { --z: var(--cpm-z, 1); padding: calc(1px * var(--z)) calc(7px * var(--z)); border-radius: calc(8px * var(--z)); }
+#cpm-box .cpm-box-row { grid-template-columns: minmax(calc(30px * var(--z)), calc(72px * var(--z))) calc(34px * var(--z)) calc(12px * var(--z)) calc(var(--cpm-bdw, 34px) * var(--z)); }
+#cpm-box[data-look=box] .cpm-box-row { padding: calc(2px * var(--z)) 0; }
+#cpm-box :is(.cpm-box-name, .cpm-box-unit, .cpm-box-dday) { font-size: calc(9px * var(--z)) !important; }
+#cpm-box .cpm-box-name { padding-right: calc(4px * var(--z)); }
+#cpm-box .cpm-box-dday { padding-left: calc(4px * var(--z)); }
+#cpm-box .cpm-box-num { font-size: calc(12px * var(--z)) !important; }
+#cpm-box .cpm-lamp { width: calc(5px * var(--z)); height: calc(5px * var(--z)); }
+@supports (grid-template-columns: subgrid) {
+    #cpm-box { grid-template-columns: fit-content(calc(72px * var(--z))) calc(34px * var(--z)) calc(12px * var(--z)) calc(var(--cpm-bdw, 34px) * var(--z)); }
+    #cpm-box .cpm-box-row { grid-template-columns: subgrid; }
+}

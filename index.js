@@ -9,11 +9,12 @@
         document.head.appendChild(font);
     }
     const NAME = 'credit_meter';
-    const VERSION = '2.1.6';
+    const VERSION = '2.1.7';
     // 업데이트하면 한 번 보여줄 새 기능
-    const WHATS_NEW = '결제일 경고창과 작은 창이 화면 위로 잘리지 않아요';
+    const WHATS_NEW = '플로팅 크기를 바꿀 수 있어요. 플로팅을 누르면 나와요';
     // 설정 맨 아래 「업데이트 내역」 (최신이 위, 최근 3개만 보임)
     const CHANGELOG = [
+        ['2.1.7', '플로팅을 누르면 뜨는 창에서 크기를 바꿀 수 있어요'],
         ['2.1.6', '테마에 따라 결제일 경고창과 작은 창이 화면 위로 밀려 잘리던 것, 지난 결제일로 경고가 또 뜨던 것 고침. 경고창에는 이름만 보여요. 상태창을 꾹 눌러도 창이 안 보이던 것, 테마가 글자를 키워 플로팅 이름과 D-DAY가 잘리던 것 고침. 플로팅은 계정마다 한 줄로 작아졌어요 (날짜는 누르면 보여요)'],
         ['2.1.5', '긴 채팅에서 화면을 누르거나 글을 쓸 때 버벅이던 것 고침'],
         ['2.1.4', '요술봉 메뉴나 다른 확장 창을 열면 상태창이 위로 올라가던 것 고침'],
@@ -38,6 +39,7 @@
         boxPos: null,
         barOp: null, // 미터 전체 불투명도 10~100, null = 기본값
         boxOp: null,
+        boxSize: null, // 플로팅 크기 80~160(%), null = 기본값
         expanded: false,
         palette: 'serenity',
         mode: 'auto',
@@ -299,7 +301,7 @@
     const bgHtml = () => `<div class="cpm-range cpm-bg"><input type="range" min="10" max="100" step="1" value="${bgNow()}" aria-label="불투명도"><output>${bgNow()}%</output><button type="button" class="cpm-bg-reset"${settings()[bgKey()] == null ? ' disabled' : ''}>기본값</button></div>`;
     let sliding = false; // 끄는 동안에는 작은 창을 다시 그리지 않는다
     function paintBg() {
-        document.querySelectorAll('.cpm-bg').forEach((w) => {
+        document.querySelectorAll('.cpm-bg:not(.cpm-size)').forEach((w) => {
             const i = w.querySelector('input');
             if (Number(i.value) !== bgNow()) i.value = bgNow();
             w.querySelector('output').textContent = bgNow() + '%';
@@ -311,6 +313,25 @@
         i.addEventListener('input', () => { sliding = true; settings()[bgKey()] = Number(i.value); applyBg(); paintBg(); paintPreview(); });
         i.addEventListener('change', () => { sliding = false; save(); });
         host.querySelector('.cpm-bg-reset').addEventListener('click', () => { settings()[bgKey()] = null; save(); render(); });
+    }
+    // 플로팅 크기: 글자·칸·여백이 같은 비율로 커진다
+    const sizeNow = () => Math.min(160, Math.max(80, Number(settings().boxSize) || 100));
+    const applySize = () => document.getElementById('cpm-box')?.style.setProperty('--cpm-z', String(sizeNow() / 100));
+    const sizeHtml = () => `<div class="cpm-p-label">크기</div><div class="cpm-range cpm-bg cpm-size"><input type="range" min="80" max="160" step="5" value="${sizeNow()}" aria-label="플로팅 크기"><output>${sizeNow()}%</output><button type="button" class="cpm-bg-reset"${settings().boxSize == null ? ' disabled' : ''}>기본값</button></div>`;
+    function bindSize(host) {
+        const w = host.querySelector('.cpm-size');
+        if (!w) return;
+        const i = w.querySelector('input'), reset = w.querySelector('button');
+        i.addEventListener('input', () => {
+            sliding = true;
+            settings().boxSize = Number(i.value) === 100 ? null : Number(i.value);
+            w.querySelector('output').textContent = i.value + '%';
+            reset.disabled = settings().boxSize == null;
+            applySize(); placeBox();
+        });
+        // 손을 뗀 뒤에 창을 옮긴다: 끄는 동안 움직이면 막대가 손가락에서 벗어난다
+        i.addEventListener('change', () => { sliding = false; save(); placePanel(); });
+        reset.addEventListener('click', () => { settings().boxSize = null; save(); render(); });
     }
     // 설정의 불투명도 미리보기: 진짜 미터를 그대로 베껴 예시 채팅 위에 얹는다 (미터가 꺼져 있거나 비어 있으면 예시 숫자)
     function paintPreview() {
@@ -792,6 +813,7 @@
                 + `<span class="cpm-box-unit">${escapeHtml(r.unit || '')}</span><span class="cpm-box-dday">${r.money ? `<small class="cpm-dd-date">잔액</small>${escapeHtml(r.money)}` : ddHtml(r.dday, r.ddate)}</span></div>`;
         }).join('');
         box.style.setProperty('--cpm-bdw', `${Math.max(34, ...list.map((id) => rowState(id).money ? rowState(id).money.length * 5 + 4 : 0))}px`);
+        applySize();
         placeBox();
     }
 
@@ -865,9 +887,11 @@
             <div class="cpm-p-seg">${VIEWS.map(([v, t]) => `<button type="button" data-view="${v}" aria-pressed="${viewOf(s) === v}">${t}</button>`).join('')}</div>`}
             <div class="cpm-p-label">불투명도</div>
             ${bgHtml()}
+            ${isFloat() ? sizeHtml() : ''}
             <button type="button" class="cpm-p-off-btn" data-act="off">크레딧 미터 끄기</button>
             <div class="cpm-p-foot">다시 켤 때는 요술봉 메뉴의 「크레딧 미터 켜기」</div>`;
         bindBg(pop);
+        bindSize(pop);
         pop.onclick = (e) => {
             const sw = e.target.closest('.cpm-p-switch');
             if (sw && !sw.disabled) {
