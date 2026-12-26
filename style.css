@@ -18,7 +18,6 @@
     --cpm-off: rgba(120, 125, 140, .2);
     --cpm-box-bg: rgba(255, 255, 255, .62);
     --cpm-box-edge: rgba(255, 255, 255, .75);
-    --cpm-pop-bg: var(--cpm-pop-bg);
 }
 :is(#cpm-bar, .cpm-demo-bar), :is(#cpm-box, .cpm-demo-box), #cpm-pop, #cpm-settings, #cpm-alarm {
     font-family: 'Apple SD Gothic Neo', 'AppleSDGothicNeo', AppleGothic, 'Pretendard Variable', Pretendard, -apple-system, sans-serif;
@@ -702,4 +701,53 @@
 @supports (grid-template-columns: subgrid) {
     #cpm-box { grid-template-columns: fit-content(calc(72px * var(--z))) calc(34px * var(--z)) calc(12px * var(--z)) calc(var(--cpm-bdw, 34px) * var(--z)); }
     #cpm-box .cpm-box-row { grid-template-columns: subgrid; }
+}
+
+/* ---------- 줄 맞춤: 이름·숫자·스위치가 한 줄 가운데에 ---------- */
+#cpm-pop .cpm-p-row { grid-template-columns: minmax(0, 1fr) auto auto; column-gap: 10px; min-height: 48px; box-sizing: border-box; padding: 8px 12px; }
+#cpm-pop .cpm-p-main { grid-column: 1; line-height: 1.3; }
+#cpm-pop .cpm-p-row:not(:has(.cpm-p-sub)) .cpm-p-main { grid-row: 1 / span 2; }
+#cpm-pop .cpm-p-val { grid-column: 2; grid-row: 1 / span 2; align-self: center; min-width: 0; font-size: 15px !important; line-height: 1 !important; }
+#cpm-pop .cpm-p-val small:last-child:not(.cpm-pre) { width: auto; margin-left: 1px; }
+#cpm-pop .cpm-p-off .cpm-p-val { font-size: 12.5px !important; }
+#cpm-pop .cpm-p-switch { grid-column: 3; align-self: center; }
+#cpm-pop .cpm-p-sub { line-height: 1.35 !important; }
+:is(#cpm-bar, .cpm-demo-bar) :is(.cpm-text, .cpm-src, .cpm-dday) { line-height: 1.1 !important; }
+:is(#cpm-bar, .cpm-demo-bar) .cpm-dday.cpm-dmoney { font-size: .78em !important; }
+
+/* ---------- 「자동」이면 실리 테마 색을 따라간다 ---------- */
+#cpm-pop:not([data-cpm-mode=dark]) { --cpm-base: #fff; }
+#cpm-pop[data-cpm-mode=dark] { --cpm-base: #24262c; }
+#cpm-pop[data-cpm-auto] {
+    --cpm-dark: var(--SmartThemeQuoteColor, #2f323a);
+    --gl-ink: var(--SmartThemeBodyColor, #2f323a);
+    --cpm-ink: var(--gl-ink);
+    --gl-sub: color-mix(in srgb, var(--gl-ink) 66%, transparent);
+    --gl-line: color-mix(in srgb, var(--gl-ink) 13%, transparent);
+    --gl-edge: var(--gl-line);
+    --gl-bg: color-mix(in srgb, var(--cpm-base) 45%, transparent);
+    --gl-bg-strong: color-mix(in srgb, var(--cpm-base) 60%, transparent);
+    --cpm-glass-strong: var(--gl-bg-strong);
+    --cpm-line: var(--gl-line);
+    --cpm-off: color-mix(in srgb, var(--gl-ink) 16%, transparent);
+    --cpm-tint: var(--SmartThemeBlurTintColor, transparent);
+    box-shadow: 0 12px 34px rgba(30, 25, 20, .18);
+}
+#cpm-pop[data-cpm-auto] .cpm-p-seg { background: color-mix(in srgb, var(--gl-ink) 8%, transparent); }
+#cpm-pop[data-cpm-auto] .cpm-p-seg button[aria-pressed=true] { background: color-mix(in srgb, var(--cpm-dark) 18%, transparent); color: var(--gl-ink); box-shadow: none; }
+/* 끄기 버튼은 큰 분홍 판 대신 조용한 테두리로 */
+#cpm-pop .cpm-p-off-btn { background: transparent; border-color: var(--gl-line); color: var(--gl-sub); }
+
+/* ---------- 작은 창도 불투명도를 따라간다: 뒤 글은 흐리게, 글자는 또렷하게 ---------- */
+#cpm-pop#cpm-pop {
+    background:
+        linear-gradient(160deg, rgba(146, 168, 209, .12), rgba(247, 202, 201, .14)),
+        color-mix(in srgb, var(--cpm-base) var(--cpm-pt, 100%), transparent) !important;
+    -webkit-backdrop-filter: blur(10px) saturate(1.3) !important;
+    backdrop-filter: blur(10px) saturate(1.3) !important;
+    text-shadow: 0 0 4px color-mix(in srgb, var(--cpm-base) calc(var(--cpm-pk, 0) * 160%), transparent);
+}
+#cpm-pop#cpm-pop[data-cpm-auto] {
+    --cpm-tl: color-mix(in srgb, var(--cpm-tint) var(--cpm-pl, 100%), transparent);
+    background: linear-gradient(var(--cpm-tl), var(--cpm-tl)), color-mix(in srgb, var(--cpm-base) var(--cpm-pl, 100%), transparent) !important;
 }

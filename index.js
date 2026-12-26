@@ -15,6 +15,7 @@
     const WHATS_NEW = '플로팅 크기를 바꿀 수 있어요. 플로팅을 누르면 나와요';
     // 설정 맨 아래 「업데이트 내역」 (최신이 위, 최근 3개만 보임)
     const CHANGELOG = [
+        ['2.1.9', '퍼센트가 스위치·잔액과 어긋나 보이던 것 맞춤, 작은 창이 실리 테마 색과 불투명도를 따라감, 퍼센트를 남은 양에서 직접 계산'],
         ['2.1.8', '한 번 본 업데이트 알림과 결제일 경고창이 다시 뜨던 것 고침'],
         ['2.1.7', '플로팅을 누르면 뜨는 창에서 크기를 바꿀 수 있어요'],
         ['2.1.6', '테마에 따라 결제일 경고창과 작은 창이 화면 위로 밀려 잘리던 것, 지난 결제일로 경고가 또 뜨던 것 고침. 경고창에는 이름만 보여요. 상태창을 꾹 눌러도 창이 안 보이던 것, 테마가 글자를 키워 플로팅 이름과 D-DAY가 잘리던 것 고침. 플로팅은 계정마다 한 줄로 작아졌어요 (날짜는 누르면 보여요)'],
@@ -190,7 +191,10 @@
                 if (!base) throw new Error('서버 주소를 넣어 주세요');
                 const j = await ask(`${base}/usage`, { headers: bearer(key) });
                 if (!j.ok || j.percent == null) throw new Error('못 읽었어요');
-                return { kind: 'pct', pct: num(j.percent), rem: j.remaining, lim: j.entitlement, reset: j.reset || null };
+                // 서버의 퍼센트는 소수점이 잘려 와서 아래 줄의 숫자와 어긋난다: 남은 양 / 전체로 직접 계산
+                const rem = Number(j.remaining), lim = Number(j.entitlement);
+                const pct = j.remaining != null && lim > 0 && Number.isFinite(rem) ? Math.max(0, Math.min(100, (rem / lim) * 100)) : num(j.percent);
+                return { kind: 'pct', pct, rem: j.remaining, lim: j.entitlement, reset: j.reset || null };
             },
         },
         nano: {
@@ -302,6 +306,7 @@
         const p = PALETTES.find((x) => x.id === settings().palette) || PALETTES[0];
         const dark = isDark();
         el.dataset.cpmMode = dark ? 'dark' : 'light';
+        el.toggleAttribute('data-cpm-auto', settings().mode === 'auto'); // 자동일 때만 실리 테마 색을 따라간다
         el.style.setProperty('--cpm-a', dark && p.da ? p.da : p.a);
         el.style.setProperty('--cpm-b', dark && p.db ? p.db : p.b);
     }
@@ -315,6 +320,14 @@
             const el = document.getElementById(id);
             if (!el) continue;
             el.style.setProperty('--cpm-k', String((v ?? 100) / 100));
+        }
+        // 작은 창도 같이 비친다. 글이 많아 덜 옅어지게(가장 낮춰도 절반 이상), 두 겹을 합쳐 t가 되는 한 겹 값도 같이
+        const pop = document.getElementById('cpm-pop');
+        if (pop) {
+            const t = .5 + bgNow() / 200;
+            pop.style.setProperty('--cpm-pt', `${(t * 100).toFixed(1)}%`);
+            pop.style.setProperty('--cpm-pl', `${((1 - Math.sqrt(1 - t)) * 100).toFixed(1)}%`);
+            pop.style.setProperty('--cpm-pk', String(1 - t));
         }
     }
     const bgHtml = () => `<div class="cpm-range cpm-bg"><input type="range" min="10" max="100" step="1" value="${bgNow()}" aria-label="불투명도"><output>${bgNow()}%</output><button type="button" class="cpm-bg-reset"${settings()[bgKey()] == null ? ' disabled' : ''}>기본값</button></div>`;
@@ -377,7 +390,7 @@
     const applyTheme = () => { ['cpm-bar', 'cpm-box', 'cpm-pop', 'cpm-settings'].forEach((id) => themeEl(document.getElementById(id))); applyBg(); paintBg(); paintPreview(); };
 
     // Percent colour: green when full, through yellow, to red when empty (soft tones). Brighter on dark.
-    const pctColor = (p) => `hsl(${Math.round(125 * Math.pow(Math.max(0, Math.min(100, p)) / 100, 1.6))}, 68%, ${isDark() ? 64 : 42}%)`;
+    const pctColor = (p) => `hsl(${Math.round(125 * Math.pow(Math.max(0, Math.min(100, p)) / 100, 1.6))}, ${isDark() ? 44 : 46}%, ${isDark() ? 68 : 36}%)`;
 
     // ---------- 날짜 ----------
     // 다음 결제일 (매달 N일, 그 달에 N일이 없으면 마지막 날)
@@ -472,7 +485,7 @@
         const expTxt = exp ? `만료 ${md(exp)} · ${daysLeft(exp)}` : '';
         const right0 = !a.subDay && !a.refillDay && exp ? expTxt : billTxt;
         if (d.kind === 'pct') {
-            const left = d.lim ? (d.unit !== undefined ? `${fmtAmt(d.rem, d.unit)} / ${fmtAmt(d.lim, d.unit)}` : d.money ? `${money(d.rem, 'USD')} / ${money(d.lim, 'USD')}` : `${fmt(d.rem)} / ${fmt(d.lim)}`) : '';
+            const left = d.lim ? (d.unit !== undefined ? `${fmtAmt(d.rem, d.unit)} / ${fmtAmt(d.lim, d.unit)}` : d.money ? `${money(d.rem, 'USD')} / ${money(d.lim, 'USD')}` : `${fmt(d.rem)} / ${fmt(d.lim)}크레딧`) : '';
             return { left, right: right0 || (d.limReset ? `${LIMIT_RESET[d.limReset] || d.limReset} 초기화` : '') };
         }
         if (d.kind === 'sub') {
@@ -513,8 +526,8 @@
     function rowHtml(id, tag, flip, padDday, list = [id]) {
         const r = rowState(id);
         const cls = ['cpm-row', r.err ? 'cpm-err' : '', r.bal ? 'cpm-bal' : '', r.level ? 'cpm-' + r.level : ''].filter(Boolean).join(' ');
-        // 잔액이 있는 계정은 날짜 칸에 위 「잔액」, 아래 금액: 날짜 칸과 같은 두 줄이라 줄 높이가 모두 같다 (충전액·결제일은 꾹 누르면 뜨는 창에)
-        const dd = r.money ? `<span class="cpm-dday cpm-dmoney"><small class="cpm-dd-date">잔액</small>${escapeHtml(r.money)}</span>`
+        // 잔액이 있는 계정은 날짜 칸에 금액만: 퍼센트와 같은 줄에 나란히 (충전액·결제일은 꾹 누르면 뜨는 창에)
+        const dd = r.money ? `<span class="cpm-dday cpm-dmoney">${escapeHtml(r.money)}</span>`
             : r.dday ? `<span class="cpm-dday${/^D-(DAY|[1-3])$/.test(r.dday) ? ' cpm-dday-soon' : ''}">${ddHtml(r.dday, r.ddate)}</span>`
             : padDday ? '<span class="cpm-dday cpm-dday-pad"><small class="cpm-dd-date">0/0</small>D-00</span>' : '';
         // 이름 칸: 켜 둔 계정 이름을 안 보이게 겹쳐 두어, 가장 긴 이름에 폭이 맞고 줄마다 같다. 경고등은 이름 오른쪽 위
@@ -876,6 +889,7 @@
         const pop = document.getElementById('cpm-pop');
         if (!pop || sliding) return;
         themeEl(pop);
+        applyBg();
         const s = settings();
         const rows = accounts().map((a) => {
             const on = a.on !== false;
@@ -890,8 +904,9 @@
             }
             const sub = key && on ? subHtml(a.id) : !key ? '<span>키는 기기마다 따로 넣어요 (확장 설정)</span>' : '';
             return `<div class="cpm-p-row ${cls}">
-                <div class="cpm-p-main"><span class="cpm-p-name">${escapeHtml(accName(a))}${on && key ? lampOf(a.id) : ''}</span><span class="cpm-p-val">${val}</span></div>
+                <div class="cpm-p-main"><span class="cpm-p-name">${escapeHtml(accName(a))}${on && key ? lampOf(a.id) : ''}</span></div>
                 ${sub ? `<div class="cpm-p-sub cpm-sub2">${sub}</div>` : ''}
+                <span class="cpm-p-val">${val}</span>
                 <button type="button" class="cpm-p-switch" role="switch" aria-checked="${on}" data-id="${escapeHtml(a.id)}" ${key ? '' : 'disabled'} aria-label="${escapeHtml(accName(a))} 켜기/끄기"></button>
             </div>`;
         }).join('') || '<div class="cpm-p-row cpm-p-off"><div class="cpm-p-main"><span class="cpm-p-name">계정이 없어요</span></div><div class="cpm-p-sub">확장 설정 맨 아래에서 추가해요</div></div>';
