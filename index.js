@@ -9,11 +9,13 @@
         document.head.appendChild(font);
     }
     const NAME = 'credit_meter';
-    const VERSION = '2.1.7';
-    // 업데이트하면 한 번 보여줄 새 기능
+    const VERSION = '2.1.8';
+    // 업데이트하면 한 번 보여줄 새 기능. NEWS_VERSION은 이 문구가 나온 버전: 자잘한 수정만 한 버전은 그대로 두면 알림이 안 뜬다
+    const NEWS_VERSION = '2.1.7';
     const WHATS_NEW = '플로팅 크기를 바꿀 수 있어요. 플로팅을 누르면 나와요';
     // 설정 맨 아래 「업데이트 내역」 (최신이 위, 최근 3개만 보임)
     const CHANGELOG = [
+        ['2.1.8', '한 번 본 업데이트 알림과 결제일 경고창이 다시 뜨던 것 고침'],
         ['2.1.7', '플로팅을 누르면 뜨는 창에서 크기를 바꿀 수 있어요'],
         ['2.1.6', '테마에 따라 결제일 경고창과 작은 창이 화면 위로 밀려 잘리던 것, 지난 결제일로 경고가 또 뜨던 것 고침. 경고창에는 이름만 보여요. 상태창을 꾹 눌러도 창이 안 보이던 것, 테마가 글자를 키워 플로팅 이름과 D-DAY가 잘리던 것 고침. 플로팅은 계정마다 한 줄로 작아졌어요 (날짜는 누르면 보여요)'],
         ['2.1.5', '긴 채팅에서 화면을 누르거나 글을 쓸 때 버벅이던 것 고침'],
@@ -94,6 +96,23 @@
     }
     function setKey(id, v) {
         try { v ? localStorage.setItem(keyName(id), v) : localStorage.removeItem(keyName(id)); } catch { /* storage blocked */ }
+    }
+
+    // ---------- 이미 본 알림: 서버 설정과 이 기기 양쪽에 적음 ----------
+    // 서버 설정은 다른 기기나 오래 열어 둔 탭이 저장할 때 옛날 값으로 덮일 수 있다
+    const SEEN_KEY = 'credit_meter_seen_version', ALARMED_KEY = 'credit_meter_alarmed';
+    const readLocal = (k) => { try { return localStorage.getItem(k) || ''; } catch { return ''; } };
+    const writeLocal = (k, v) => { try { localStorage.setItem(k, v); } catch { /* storage blocked */ } };
+    function cmpVer(a, b) {
+        const x = String(a || '0').split('.').map(Number), y = String(b || '0').split('.').map(Number);
+        for (let i = 0; i < Math.max(x.length, y.length); i++) {
+            const d = (x[i] || 0) - (y[i] || 0);
+            if (d) return d;
+        }
+        return 0;
+    }
+    function localAlarmed() {
+        try { const o = JSON.parse(readLocal(ALARMED_KEY)); return o && typeof o === 'object' ? o : {}; } catch { return {}; }
     }
 
     // ---------- 서비스 종류 ----------
@@ -1009,16 +1028,17 @@
         const s = settings();
         if (!shown || !s.enabled || s.billAlarm === false) return;
         if (!s.alarmed || typeof s.alarmed !== 'object') s.alarmed = {};
-        const today = todayKey();
+        const today = todayKey(), local = localAlarmed();
         const due = accounts().filter((a) => {
-            if (a.on === false || s.alarmed[a.id] === today) return false;
+            if (a.on === false || s.alarmed[a.id] === today || local[a.id] === today) return false;
             const bill = billOf(a, S(a.id).d);
             return sameDay(bill, new Date()); // a date already past must not ring again every day
         });
         if (!due.length) return;
         // While one of SillyTavern's own dialogs is open, nothing outside it can be tapped: come back once it is closed.
         if (modalOpen()) { clearTimeout(alarmWait); alarmWait = setTimeout(checkBillDay, 1500); return; }
-        due.forEach((a) => { s.alarmed[a.id] = today; });
+        due.forEach((a) => { s.alarmed[a.id] = local[a.id] = today; });
+        writeLocal(ALARMED_KEY, JSON.stringify(local));
         save();
         showBillAlarm(due);
     }
@@ -1385,10 +1405,11 @@
     // 업데이트 뒤 처음 열 때 한 번: 「v1.6.0으로 업데이트됐어요」
     function announceUpdate() {
         const s = settings();
-        const prev = s.seenVersion;
-        s.seenVersion = VERSION;
-        save();
-        if (prev === VERSION || (!prev && !s.accounts.length)) return; // 같은 버전이거나 처음 설치
+        const local = readLocal(SEEN_KEY);
+        const prev = cmpVer(local, s.seenVersion) > 0 ? local : s.seenVersion; // 둘 중 더 최신 기록
+        if (cmpVer(local, VERSION) < 0) writeLocal(SEEN_KEY, VERSION);
+        if (cmpVer(s.seenVersion, VERSION) < 0) { s.seenVersion = VERSION; save(); }
+        if (cmpVer(prev, NEWS_VERSION) >= 0 || (!prev && !s.accounts.length)) return; // 이미 봤거나 처음 설치
         if (s.updateNote === false) return; // 설정에서 끔
         const t = window.toastr?.info?.(`<div class="cpm-whatsnew">${WHATS_NEW}</div>`, `🪙 크레딧 미터 <span class="cpm-new-ver">v${VERSION}</span><span class="cpm-new-tag">NEW</span>`, { timeOut: 0, extendedTimeOut: 0, escapeHtml: false, closeButton: true });
         if (!t) return;
