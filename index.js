@@ -9,12 +9,13 @@
         document.head.appendChild(font);
     }
     const NAME = 'credit_meter';
-    const VERSION = '2.1.8';
+    const VERSION = '2.1.10';
     // 업데이트하면 한 번 보여줄 새 기능. NEWS_VERSION은 이 문구가 나온 버전: 자잘한 수정만 한 버전은 그대로 두면 알림이 안 뜬다
     const NEWS_VERSION = '2.1.7';
     const WHATS_NEW = '플로팅 크기를 바꿀 수 있어요. 플로팅을 누르면 나와요';
     // 설정 맨 아래 「업데이트 내역」 (최신이 위, 최근 3개만 보임)
     const CHANGELOG = [
+        ['2.1.10', '추론 강도 고정의 기본값을 「끔」으로 바꿨어요. 직접 고르기 전에는 요청에 추론 강도를 붙이지 않아요'],
         ['2.1.9', '퍼센트가 스위치·잔액과 어긋나 보이던 것 맞춤, 작은 창이 실리 테마 색과 불투명도를 따라감, 퍼센트를 남은 양에서 직접 계산'],
         ['2.1.8', '한 번 본 업데이트 알림과 결제일 경고창이 다시 뜨던 것 고침'],
         ['2.1.7', '플로팅을 누르면 뜨는 창에서 크기를 바꿀 수 있어요'],
@@ -37,7 +38,7 @@
     const DEFAULTS = {
         enabled: true,
         everyMin: 5,
-        effort: 'low',
+        effort: 'off',
         look: 'bar',
         boxPos: null,
         barOp: null, // 미터 전체 불투명도 10~100, null = 기본값
@@ -78,7 +79,9 @@
         if (!c.extensionSettings[NAME]) c.extensionSettings[NAME] = {};
         const s = c.extensionSettings[NAME];
         for (const [k, v] of Object.entries(DEFAULTS)) if (s[k] === undefined) s[k] = v;
-        if (!EFFORTS.some(([v]) => v === s.effort)) s.effort = 'low';
+        // 2.1.10: 예전 기본값 'low'가 모르는 새 모든 요청에 붙던 것을 한 번 끔으로 되돌린다
+        if (!s.effortOffDefault) { if (s.effort === 'low') s.effort = 'off'; s.effortOffDefault = true; }
+        if (!EFFORTS.some(([v]) => v === s.effort)) s.effort = 'off';
         if (s.look !== 'box') s.look = 'bar'; // bar = the line above the input, box = the little box at the top right
         if (!PALETTES.some((p) => p.id === s.palette)) s.palette = 'serenity';
         if (!MODES.some(([v]) => v === s.mode)) s.mode = 'auto';
