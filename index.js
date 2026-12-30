@@ -1,3 +1,4 @@
+import { yaml } from '../../../../lib.js';
 // 🪙 크레딧 미터 — 입력창 위(또는 오른쪽 위 박스)에 API 크레딧 남은 양을 보여줌
 (() => {
     // 글꼴은 화면이 뜬 뒤 따로 받는다. CSS @import로 넣으면 다 받을 때까지 실리태번 로딩이 멈춘다.
@@ -178,7 +179,7 @@
         const known = (list || []).filter((q) => q.left != null);
         return known.length ? known.reduce((a, b) => (b.left < a.left ? b : a)) : null;
     };
-    const num = (v) => { const n = Number(v); if (!Number.isFinite(n)) throw new Error('숫자를 못 읽었어요'); return n; };
+    const num = (v) => { const n = Number(v); if (v == null || typeof v === 'boolean' || !String(v).trim() || !Number.isFinite(n)) throw new Error('숫자를 못 읽었어요'); return n; };
 
     // Every fetcher returns one of:
     //   { kind: 'pct', pct, rem, lim, money?, reset? }   — a quota with a ceiling
@@ -209,7 +210,7 @@
                     const sub = readSub(await ask('https://nano-gpt.com/api/subscription/v1/usage', { headers: { 'x-api-key': key } }));
                     if (sub) {
                         let usd = null; // 구독 중이어도 따로 충전해 둔 달러 잔액이 있으면 같이
-                        try { const n = Number((await ask('https://nano-gpt.com/api/check-balance', { method: 'POST', headers: { 'x-api-key': key } }))?.usd_balance); if (Number.isFinite(n)) usd = n; } catch { /* no balance */ }
+                        try { const n = num((await ask('https://nano-gpt.com/api/check-balance', { method: 'POST', headers: { 'x-api-key': key } }))?.usd_balance); if (Number.isFinite(n)) usd = n; } catch { /* no balance */ }
                         return { kind: 'sub', pct: tightest(sub.quotas)?.left ?? null, ...sub, usd };
                     }
                 } catch (e) { subErr = e; }
@@ -453,6 +454,7 @@
         };
         if (!a) return bad('없는 계정', '!');
         const d = st.d;
+        if (st.error && d) return bad('갱신 실패 · 마지막 확인 ' + new Date(st.successAt).toLocaleTimeString(), '!');
         if (!d) return bad(st.error || '확인 중…', st.error ? '!' : '…');
         const when = ddayOf(a, d);
         const dd = when ? { dday: dday(when), ddate: when } : {};
@@ -1021,22 +1023,30 @@
         const prev = st.d;
         try {
             const d = await TYPES[a.type].fetch(a, getKey(a.id));
-            st.d = d; st.error = '';
+            if (live[a.id] !== st || !settings().enabled) return;
+            st.successAt = Date.now(); st.d = d; st.error = '';
             const name = accName(a);
             if (d.kind === 'bal') {
                 // The balance went up (a top-up) or there is no reference yet: this is the new "full".
-                if (!(Number(a.peak) > 0) || d.bal > Number(a.peak) + 0.005 || a.peakCur !== d.cur) { a.peak = d.bal; a.peakCur = d.cur; save(); }
+                if (!(Number(a.peak) > 0) || d.bal > Number(prev?.bal ?? a.peak) + 0.005 || a.peakCur !== d.cur) { a.peak = d.bal; a.peakCur = d.cur; save(); }
                 const t = Number(a.warn) || 0;
-                if (settings().lowAlert !== false && prev?.kind === 'bal' && t > 0 && prev.bal > t && d.bal <= t) note('warning', `${name} 잔액이 ${money(t, d.cur)} 아래로 내려갔어요`);
+                if (settings().lowAlert !== false && prev?.kind === 'bal' && t > 0 && prev.bal > t && d.bal <= t) note('warning', `${name} 잔액이 ${d.unit !== undefined ? fmtAmt(t, d.unit) : money(t, d.cur)} 아래로 내려갔어요`);
             } else if (d.pct != null) warnIfCrossed(prev?.pct, d.pct, `${name} 남은 양이`);
         } catch (e) {
+            if (live[a.id] !== st || !settings().enabled) return;
             st.error = (e instanceof TypeError ? '브라우저가 직접 연결을 막았어요' : String(e.message || e)).slice(0, 120);
             if (manual) note('error', `${accName(a)}: ${st.error}`);
         } finally {
-            st.loading = false; st.at = Date.now(); render();
+            st.loading = false; st.at = Date.now();
+            if (live[a.id] === st) scheduleMeterRender();
         }
     }
-    const refreshAll = (manual = false) => Promise.all(accounts().map((a) => refreshAcc(a, manual))).then(() => render());
+    let meterFrame = 0;
+    function scheduleMeterRender() {
+        if (meterFrame) return;
+        meterFrame = requestAnimationFrame(() => { meterFrame = 0; render(); });
+    }
+    const refreshAll = (manual = false) => Promise.all(accounts().map((a) => refreshAcc(a, manual))).then(scheduleMeterRender);
 
     // ---------- 결제일 당일 알림 ----------
     const todayKey = () => { const n = new Date(); return `${n.getFullYear()}-${n.getMonth() + 1}-${n.getDate()}`; };
@@ -1403,21 +1413,28 @@
     // ---------- 추론 강도 고정 ----------
     function applyEffort(data) {
         const e = settings().effort;
-        if (!data || !e || e === 'off') return;
-        data.reasoning_effort = e;
-        if (data.chat_completion_source !== 'custom') return;
+        if (!settings().enabled || !data || !e || e === 'off') return;
+        if (data.chat_completion_source !== 'custom') { data.reasoning_effort = e; return; }
         // Custom 연결은 '추가 본문'에 넣어야 실제로 전송됨
-        const body = String(data.custom_include_body || '').trim();
-        if (body.startsWith('{')) {
+        const body = String(data.custom_include_body || '');
+        if (body.trimStart().startsWith('{')) {
             try {
                 const o = JSON.parse(body);
                 o.reasoning_effort = e;
+                data.reasoning_effort = e;
                 data.custom_include_body = JSON.stringify(o);
                 return;
-            } catch { /* YAML로 처리 */ }
+            } catch { return; }
         }
-        const kept = body.split('\n').filter((l) => !/^\s*reasoning_effort\s*:/.test(l)).join('\n').trim();
-        data.custom_include_body = (kept ? kept + '\n' : '') + `reasoning_effort: ${e}`;
+        if (body.trim()) {
+            try {
+                const doc = yaml.parseDocument(body);
+                if (doc.errors.length || doc.warnings.length || !yaml.isMap(doc.contents)) return;
+                doc.set('reasoning_effort', e);
+                data.custom_include_body = String(doc);
+            } catch { return; }
+        } else data.custom_include_body = 'reasoning_effort: ' + e;
+        data.reasoning_effort = e;
     }
 
     // 업데이트 뒤 처음 열 때 한 번: 「v1.6.0으로 업데이트됐어요」
