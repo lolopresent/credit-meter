@@ -751,3 +751,12 @@
     --cpm-tl: color-mix(in srgb, var(--cpm-tint) var(--cpm-pl, 100%), transparent);
     background: linear-gradient(var(--cpm-tl), var(--cpm-tl)), color-mix(in srgb, var(--cpm-base) var(--cpm-pl, 100%), transparent) !important;
 }
+
+/* 달·해 아이콘 */
+.cpm-ic { display: block; width: 16px; height: 16px; flex: none; }
+#cpm-pop .cpm-p-icon { display: grid; place-items: center; flex: none; padding: 0; }
+#cpm-settings #cpm-mode .cpm-seg-btn { display: grid; place-items: center; }
+
+/* 실리 테마와 반대 밝기를 고르면 뒤 색이 비쳐 글자가 묻히므로 유리를 진하게 */
+:is(#cpm-bar#cpm-bar, .cpm-demo-bar)[data-cpm-clash], :is(#cpm-box#cpm-box, .cpm-demo-box)[data-cpm-clash] { --g-a: .92; }
+:is(#cpm-bar#cpm-bar, .cpm-demo-bar)[data-cpm-clash][data-cpm-mode=dark], :is(#cpm-box#cpm-box, .cpm-demo-box)[data-cpm-clash][data-cpm-mode=dark] { --g-a: .92; --g-hi: .10; --g-lo: .05; }

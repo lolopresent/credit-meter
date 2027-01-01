@@ -10,12 +10,13 @@ import { yaml } from '../../../../lib.js';
         document.head.appendChild(font);
     }
     const NAME = 'credit_meter';
-    const VERSION = '2.1.10';
+    const VERSION = '2.1.11';
     // 업데이트하면 한 번 보여줄 새 기능. NEWS_VERSION은 이 문구가 나온 버전: 자잘한 수정만 한 버전은 그대로 두면 알림이 안 뜬다
-    const NEWS_VERSION = '2.1.7';
-    const WHATS_NEW = '플로팅 크기를 바꿀 수 있어요. 플로팅을 누르면 나와요';
+    const NEWS_VERSION = '2.1.11';
+    const WHATS_NEW = '미터를 꾹 누르면 뜨는 창에 달·해 버튼이 생겼어요. 밝은 화면과 어두운 화면을 바로 바꿔요';
     // 설정 맨 아래 「업데이트 내역」 (최신이 위, 최근 3개만 보임)
     const CHANGELOG = [
+        ['2.1.11', '미터를 꾹 누르면 뜨는 창에 달·해 버튼 추가. 누르면 어두운 화면과 밝은 화면이 바로 바뀌어요. 실리 테마와 반대 밝기를 골라도 글자가 또렷해요'],
         ['2.1.10', '추론 강도 고정의 기본값을 「끔」으로 바꿨어요. 직접 고르기 전에는 요청에 추론 강도를 붙이지 않아요'],
         ['2.1.9', '퍼센트가 스위치·잔액과 어긋나 보이던 것 맞춤, 작은 창이 실리 테마 색과 불투명도를 따라감, 퍼센트를 남은 양에서 직접 계산'],
         ['2.1.8', '한 번 본 업데이트 알림과 결제일 경고창이 다시 뜨던 것 고침'],
@@ -69,7 +70,11 @@ import { yaml } from '../../../../lib.js';
         { id: 'lilac', name: '라일락 · 스카이', a: '#c8b6e2', b: '#a7d3ec' },
         { id: 'mono', name: '모노', a: '#b9bcc4', b: '#5d616b', da: '#6b6f79', db: '#d0d3da' },
     ];
-    const MODES = [['auto', '자동'], ['light', '밝게'], ['dark', '어둡게']];
+    // 달·해 아이콘 (lucide)
+    const icon = (d) => `<svg class="cpm-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+    const MOON = icon('<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>');
+    const SUN = icon('<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/>');
+    const MODES = [['auto', '자동', '자동'], ['light', SUN, '밝게'], ['dark', MOON, '어둡게']];
 
     const ctx = () => window.SillyTavern?.getContext?.();
     let timer = null;
@@ -310,6 +315,7 @@ import { yaml } from '../../../../lib.js';
         const p = PALETTES.find((x) => x.id === settings().palette) || PALETTES[0];
         const dark = isDark();
         el.dataset.cpmMode = dark ? 'dark' : 'light';
+        el.toggleAttribute('data-cpm-clash', settings().mode !== 'auto' && dark !== !!stIsDark()); // 실리 테마와 반대 밝기면 유리를 진하게
         el.toggleAttribute('data-cpm-auto', settings().mode === 'auto'); // 자동일 때만 실리 테마 색을 따라간다
         el.style.setProperty('--cpm-a', dark && p.da ? p.da : p.a);
         el.style.setProperty('--cpm-b', dark && p.db ? p.db : p.b);
@@ -918,7 +924,7 @@ import { yaml } from '../../../../lib.js';
         const at = Math.max(0, ...Object.values(live).map((x) => x.at));
         const when = at ? new Date(at).toLocaleTimeString('ko-KR', { hour: 'numeric', minute: '2-digit' }) : '';
         pop.innerHTML = `
-            <div class="cpm-p-head"><b>크레딧 미터</b><span class="cpm-p-when">${when ? when + ' 확인' : ''}</span><button type="button" class="cpm-p-icon" data-act="refresh" title="지금 확인">↻</button></div>
+            <div class="cpm-p-head"><b>크레딧 미터</b><span class="cpm-p-when">${when ? when + ' 확인' : ''}</span><button type="button" class="cpm-p-icon" data-act="mode" title="${isDark() ? '밝게' : '어둡게'}" aria-label="${isDark() ? '밝게' : '어둡게'}">${isDark() ? SUN : MOON}</button><button type="button" class="cpm-p-icon" data-act="refresh" title="지금 확인">↻</button></div>
             <div class="cpm-p-list">${rows}</div>
             <div class="cpm-p-label">위치</div>
             <div class="cpm-p-seg">${LOOKS.map(([v, t]) => `<button type="button" data-look="${v}" aria-pressed="${s.look === v}">${t}</button>`).join('')}</div>
@@ -947,6 +953,7 @@ import { yaml } from '../../../../lib.js';
             if (vw) { s.expanded = vw.dataset.view === 'all'; save(); render(); syncSettingsUI(); return; }
             const act = e.target.closest('[data-act]')?.dataset.act;
             if (act === 'refresh') refreshAll(true).then(paintPanel);
+            if (act === 'mode') { s.mode = isDark() ? 'light' : 'dark'; save(); render(); paintPanel(); syncSettingsUI(); return; }
             if (act === 'off') { s.enabled = false; save(); closePanel(); render(); syncSettingsUI(); toastr?.info?.('크레딧 미터를 껐어요. 요술봉 메뉴에서 다시 켤 수 있어요', '🪙 크레딧 미터'); }
         };
         placePanel();
@@ -1169,8 +1176,8 @@ import { yaml } from '../../../../lib.js';
               <div class="cpm-title">색</div>
               <div id="cpm-pal" class="cpm-pal">${PALETTES.map((p) => `<div class="cpm-pal-btn" data-v="${p.id}" role="button" tabindex="0"><span class="cpm-pal-sw" style="--a:${p.a};--b:${p.b}"></span><span class="cpm-pal-name">${escapeHtml(p.name)}</span></div>`).join('')}</div>
               <div class="cpm-title cpm-title-gap">밝기</div>
-              <div id="cpm-mode" class="cpm-seg cpm-seg-3">${MODES.map(([v, t]) => `<div class="cpm-seg-btn" data-v="${v}">${t}</div>`).join('')}</div>
-              <div class="cpm-hint">자동은 실리 테마 글자색을 보고 밝게·어둡게를 골라요</div>
+              <div id="cpm-mode" class="cpm-seg cpm-seg-3">${MODES.map(([v, t, name]) => `<div class="cpm-seg-btn" data-v="${v}" title="${name}" role="button" aria-label="${name}">${t}</div>`).join('')}</div>
+              <div class="cpm-hint">자동은 실리 테마를 따라가고, 해는 밝게, 달은 어둡게 고정해요</div>
               <div class="cpm-title cpm-title-gap">불투명도</div>
               <div class="cpm-stage" aria-hidden="true">
                 <div class="cpm-stage-chat"><b>미리보기</b><p>창밖으로 눈이 내리고 있었다. <q>오늘은 좀 늦었네.</q> 그가 웃으며 찻잔을 밀어 주었다. 김이 천천히 피어올랐다. <q>길이 미끄러웠어.</q> 나는 젖은 장갑을 벗어 난롯가에 올려 두고, 두 손으로 따뜻한 잔을 감싸 쥐었다. 멀리서 종소리가 들려왔다. <q>자고 갈 거지?</q> 대답 대신 고개를 끄덕이자 그가 등불을 하나 더 켰다.</p></div>
